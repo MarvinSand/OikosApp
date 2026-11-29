@@ -1133,7 +1133,7 @@ function EmojiPicker({ onSelect }) {
 }
 
 // ─── Input Bar ────────────────────────────────────────────────
-function InputBar({ onSend, onOpenPrayer, onOpenVerse, onOpenPhotoPicker, replyTo, onCancelReply, initialText = '', verseDraft = null, onRemoveVerse }) {
+function InputBar({ onSend, onOpenPrayer, onOpenVerse, onOpenPhotoPicker, replyTo, onCancelReply, initialText = '', verseDraft = null, onRemoveVerse, inFlow = false }) {
   const { t } = useT()
   const [text, setText] = useState(initialText)
   const [showAttach, setShowAttach] = useState(false)
@@ -1203,7 +1203,10 @@ function InputBar({ onSend, onOpenPrayer, onOpenVerse, onOpenPhotoPicker, replyT
   }
 
   return (
-    <div className="chat-input-bar" style={{ backgroundColor: 'var(--color-white)', borderTop: '1px solid var(--color-warm-3)' }}>
+    <div
+      className={inFlow ? undefined : 'chat-input-bar'}
+      style={{ backgroundColor: 'var(--color-white)', borderTop: '1px solid var(--color-warm-3)', ...(inFlow ? { flexShrink: 0, width: '100%' } : {}) }}
+    >
       {/* Reply preview */}
       {replyTo && <ReplyComposerPreview msg={replyTo} onCancel={onCancelReply} />}
 
@@ -1335,9 +1338,13 @@ function MessageSkeleton() {
 }
 
 // ─── ConversationView (Main) ──────────────────────────────────
-export default function ConversationView() {
+// `embedded`: Chat als Tab innerhalb der Community-Seite (ohne eigenen Kopf,
+// Eingabeleiste im Fluss statt fixiert). `renderCustomMessage(msg)` darf für
+// Sondertypen (z. B. Beitrittsanfragen) eigene Karten liefern.
+export default function ConversationView({ embedded = false, conversationId: propConversationId, renderCustomMessage } = {}) {
   const { t } = useT()
-  const { conversationId } = useParams()
+  const params = useParams()
+  const conversationId = propConversationId || params.conversationId
   const navigate = useNavigate()
   const location = useLocation()
   const { user } = useAuth()
@@ -1381,7 +1388,8 @@ export default function ConversationView() {
   async function confirmSendPhoto() {
     if (!photoDraft || photoSending) return
     setPhotoSending(true)
-    const res = await sendPhoto(photoDraft.file, { viewOnce: photoViewOnce })
+    // In Gruppen/Community-Chats immer normales Foto (kein „einmal ansehen“)
+    const res = await sendPhoto(photoDraft.file, { viewOnce: photoViewOnce && !isCommunity })
     if (res?.error) showToast(t('Foto konnte nicht gesendet werden'), 'error')
     URL.revokeObjectURL(photoDraft.url)
     setPhotoDraft(null)
@@ -1411,6 +1419,11 @@ export default function ConversationView() {
   // Load conversation info
   useEffect(() => {
     if (!conversationId || !user) return
+    if (embedded) {
+      setConvInfo({ type: 'community', name: '' })
+      setInfoLoading(false)
+      return
+    }
     async function loadInfo() {
       setInfoLoading(true)
       const { data: conv } = await supabase
@@ -1628,10 +1641,14 @@ export default function ConversationView() {
   })
 
   return (
-    <div className="flex flex-col bg-bg md:max-w-2xl md:mx-auto md:w-full" style={{ height: '100%' }}>
+    <div
+      className={embedded ? 'flex flex-col' : 'flex flex-col bg-bg md:max-w-2xl md:mx-auto md:w-full'}
+      style={embedded ? { flex: 1, minHeight: 0, width: '100%' } : { height: '100%' }}
+    >
       <style>{'\n        @keyframes menuFadeIn { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }\n        @keyframes msgHighlight { 0% { background-color: rgba(196,151,74,0); } 25% { background-color: rgba(196,151,74,0.25); } 100% { background-color: rgba(196,151,74,0); } }\n        .msg-highlight { animation: msgHighlight 1.8s ease-out; border-radius: 14px; }\n      '}</style>
 
       {/* Header */}
+      {!embedded && (
       <div className="bg-gradient-to-br from-[var(--color-header-wash)] to-[var(--color-bg)] px-3 pt-3 pb-3 shrink-0 relative overflow-hidden border-b border-warm-3">
         {/* Deko circles */}
         <div className="absolute -top-6 -right-4 w-24 h-24 rounded-full bg-warm-3 pointer-events-none blur-xl" />
@@ -1688,6 +1705,7 @@ export default function ConversationView() {
           )}
         </div>
       </div>
+      )}
 
       {/* Pinned messages bar */}
       <PinnedBar
@@ -1706,11 +1724,11 @@ export default function ConversationView() {
           minHeight: 0,
           overflowY: 'auto',
           paddingTop: 12,
-          paddingLeft: 16,
-          paddingRight: 16,
+          paddingLeft: embedded ? 12 : 16,
+          paddingRight: embedded ? 12 : 16,
           // Platz für die fixierte Eingabeleiste + Bottom-Nav, damit die
-          // letzte Nachricht nicht verdeckt wird.
-          paddingBottom: 'calc(132px + env(safe-area-inset-bottom, 0px))',
+          // letzte Nachricht nicht verdeckt wird (eingebettet: Leiste im Fluss).
+          paddingBottom: embedded ? 8 : 'calc(132px + env(safe-area-inset-bottom, 0px))',
         }}
       >
         {hasMore && (
@@ -1740,6 +1758,8 @@ export default function ConversationView() {
           const { msg } = item
           const isOwn = msg.sender_id === user?.id
           const replied = msg.reply_to_id ? messageById.get(msg.reply_to_id) : null
+          const custom = renderCustomMessage?.(msg)
+          if (custom) return <div key={item.key}>{custom}</div>
           return (
             <div key={item.key} className={highlightedId === msg.id ? 'msg-highlight' : ''}>
               <MessageBubble
@@ -1774,6 +1794,7 @@ export default function ConversationView() {
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         initialText={quoteTextRef.current}
+        inFlow={embedded}
       />
 
       {/* Verstecktes Datei-Feld + Foto-Compose-Sheet (Top-Level, damit nicht im
@@ -1803,8 +1824,8 @@ export default function ConversationView() {
             <div style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: 'var(--color-warm-3)', margin: '0 auto 14px' }} />
             <img src={photoDraft.url} alt={t('Vorschau')} style={{ width: '100%', maxHeight: '46vh', objectFit: 'contain', borderRadius: 14, backgroundColor: 'var(--color-bg-secondary)' }} />
 
-            {/* Einmal ansehen Toggle */}
-            <button
+            {/* Einmal ansehen Toggle (nur im 1:1-Chat) */}
+            {!isCommunity && <button
               onClick={() => setPhotoViewOnce(v => !v)}
               style={{
                 width: '100%', marginTop: 14, padding: '12px 14px', borderRadius: 14,
@@ -1824,7 +1845,7 @@ export default function ConversationView() {
               }}>
                 <span style={{ position: 'absolute', top: 3, left: photoViewOnce ? 21 : 3, width: 20, height: 20, borderRadius: '50%', backgroundColor: '#fff', transition: 'left 0.15s' }} />
               </span>
-            </button>
+            </button>}
 
             <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
               <button

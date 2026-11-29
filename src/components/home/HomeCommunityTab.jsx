@@ -1,6 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Users, Plus, Compass, Hash } from 'lucide-react'
+import { Users, Plus, Compass, Hash, Search, X, MapPin, ChevronDown, ChevronUp } from 'lucide-react'
 import { useCommunities } from '../../hooks/useCommunities'
 import { useCommunityMembersPreview } from '../../hooks/useCommunityMembersPreview'
 import { useAuth } from '../../hooks/useAuth'
@@ -22,6 +22,47 @@ const sectionLabel = {
   textTransform: 'uppercase', letterSpacing: '0.6px', margin: 0,
 }
 
+// Kompakte Zeile für Regions-Gruppen (Land / Bundesland)
+function RegionRow({ community, joining, onOpen, onJoin }) {
+  const { t } = useT()
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 14,
+      border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg)',
+    }}>
+      <button
+        onClick={onOpen}
+        style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+      >
+        <span style={{ width: 38, height: 38, borderRadius: 12, flexShrink: 0, backgroundColor: 'var(--color-accent-light)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <MapPin size={18} color="var(--color-accent-dark)" />
+        </span>
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: 'block', fontFamily: 'Lora, serif', fontSize: 14, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{community.name}</span>
+          <span style={{ display: 'block', fontFamily: 'Lora, serif', fontSize: 11.5, color: 'var(--color-text-muted)' }}>{t('{n} Mitglieder', { n: community.memberCount ?? 0 })}</span>
+        </span>
+      </button>
+      <button
+        onClick={onJoin}
+        disabled={joining}
+        style={{ padding: '8px 14px', borderRadius: 999, border: 'none', backgroundColor: 'var(--color-accent)', color: '#fff', fontFamily: 'Lora, serif', fontSize: 12.5, fontWeight: 700, cursor: joining ? 'default' : 'pointer', opacity: joining ? 0.6 : 1, flexShrink: 0 }}
+      >{joining ? '…' : t('Beitreten')}</button>
+    </div>
+  )
+}
+
+function ToggleMore({ open, count, onClick }) {
+  const { t } = useT()
+  return (
+    <button
+      onClick={onClick}
+      style={{ marginTop: 10, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px', borderRadius: 12, border: '1.5px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text-secondary)', fontFamily: 'Lora, serif', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+    >
+      {open ? <><ChevronUp size={15} />{' '}{t('Weniger anzeigen')}</> : <><ChevronDown size={15} />{' '}{t('Alle anzeigen ({n})', { n: count })}</>}
+    </button>
+  )
+}
+
 // Community-Tab auf Home: eigene Communities, öffentliche zum Beitreten,
 // und ein Sprung zum Geschwister-Tab.
 export default function HomeCommunityTab() {
@@ -32,9 +73,13 @@ export default function HomeCommunityTab() {
   const { myCommunities, loading } = useCommunities()
   // Öffentliche Communities: sofort aus dem Cache, parallel zu den eigenen
   // laden (früher erst NACH useCommunities, dann noch ein zweiter Request).
-  const [cachedPublic] = useState(() => readCache(user?.id, 'homePublicCommunitiesFull'))
+  const [cachedPublic] = useState(() => readCache(user?.id, 'homeDiscoverCommunities'))
   const [allPublic, setAllPublic] = useState(cachedPublic ?? [])
   const [loadingPublic, setLoadingPublic] = useState(!cachedPublic)
+  const [query, setQuery] = useState('')
+  const [showAllManual, setShowAllManual] = useState(false)
+  const [showAllRegions, setShowAllRegions] = useState(false)
+  const q = query.trim()
   const [joining, setJoining] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
   const [showJoin, setShowJoin] = useState(false)
@@ -42,27 +87,36 @@ export default function HomeCommunityTab() {
   const [requestedIds, setRequestedIds] = useState(new Set())
 
   const myIds = new Set(myCommunities.map(c => c.id))
-  const publicCommunities = allPublic.filter(c => !myIds.has(c.id)).slice(0, 6)
+  const matches = (c) => !q || `${c.name} ${c.description || ''}`.toLowerCase().includes(q.toLowerCase())
+  const shownMine = myCommunities.filter(matches)
+  // Entdecken: erst manuell erstellte Communities, darunter die automatischen
+  // Regions-Gruppen (Länder/Bundesländer).
+  const discoverAll = allPublic.filter(c => !myIds.has(c.id))
+  const manualAll = discoverAll.filter(c => !c.region_key)
+  const regionAll = discoverAll.filter(c => c.region_key)
+  const publicCommunities = (q || showAllManual) ? manualAll : manualAll.slice(0, 6)
+  const regionGroups = (q || showAllRegions) ? regionAll : regionAll.slice(0, 6)
 
   const previews = useCommunityMembersPreview([
-    ...myCommunities.map(c => c.id),
+    ...shownMine.map(c => c.id),
     ...publicCommunities.map(c => c.id),
   ])
 
+  // Ohne Suchbegriff sofort/aus dem Cache, mit Suchbegriff serverseitig (entprellt).
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
-      const { data, error } = await supabase.rpc('get_public_communities_full', { p_limit: 20 })
+    const timer = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('get_discover_communities', { p_query: q || null })
       if (cancelled) return
       if (!error) {
         const list = (data || []).map(({ member_count, ...c }) => ({ ...c, memberCount: Number(member_count) }))
         setAllPublic(list)
-        writeCache(user?.id, 'homePublicCommunitiesFull', list)
+        if (!q) writeCache(user?.id, 'homeDiscoverCommunities', list)
       }
       setLoadingPublic(false)
-    })()
-    return () => { cancelled = true }
-  }, [user?.id])
+    }, q ? 300 : 0)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [user?.id, q])
 
   // Eigene offene Anfragen → Button zeigt „Angefragt“ (auch nach Neustart).
   const requestIdsKey = publicCommunities.filter(c => c.join_mode === 'request').map(c => c.id).join(',')
@@ -129,6 +183,30 @@ export default function HomeCommunityTab() {
           <Hash size={15} />{' '}{t('Beitreten')}</button>
       </div>
 
+      {/* Suche */}
+      <div style={{ position: 'relative' }}>
+        <Search size={16} color="var(--color-text-muted)" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+        <input
+          type="search"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder={t('Communities suchen…')}
+          aria-label={t('Communities suchen…')}
+          style={{
+            width: '100%', boxSizing: 'border-box', padding: '12px 40px 12px 38px', borderRadius: 14,
+            border: '1.5px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary)',
+            fontFamily: 'Lora, serif', fontSize: 14, color: 'var(--color-text)', outline: 'none',
+          }}
+        />
+        {query && (
+          <button
+            onClick={() => setQuery('')}
+            aria-label={t('Löschen')}
+            style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-muted)' }}
+          ><X size={16} /></button>
+        )}
+      </div>
+
       {/* Meine Communities */}
       <div>
         <p style={{ ...sectionLabel, marginBottom: 12 }}>{t('Meine Communities')}</p>
@@ -141,9 +219,13 @@ export default function HomeCommunityTab() {
           <p style={{ fontFamily: 'Lora, serif', fontSize: 13, color: 'var(--color-text-muted)', textAlign: 'center', padding: '8px 0 4px', margin: 0 }}>{t('Du bist noch in keiner Community – erstelle eine oder tritt per Code bei.')}</p>
         )}
 
-        {!loading && myCommunities.length > 0 && (
+        {!loading && myCommunities.length > 0 && shownMine.length === 0 && (
+          <p style={{ fontFamily: 'Lora, serif', fontSize: 13, color: 'var(--color-text-muted)', textAlign: 'center', padding: '8px 0 4px', margin: 0 }}>{t('Keine passende eigene Community.')}</p>
+        )}
+
+        {!loading && shownMine.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {myCommunities.map(c => (
+            {shownMine.map(c => (
               <CommunityCard
                 key={c.id}
                 community={c}
@@ -156,7 +238,7 @@ export default function HomeCommunityTab() {
         )}
       </div>
 
-      {/* Entdecken */}
+      {/* Entdecken: erst selbst erstellte Communities */}
       <div>
         <p style={{ ...sectionLabel, display: 'flex', alignItems: 'center', gap: 5, marginBottom: 12 }}>
           <Compass size={12} />{' '}{t('Entdecken')}</p>
@@ -165,8 +247,10 @@ export default function HomeCommunityTab() {
           <div style={{ height: 150, borderRadius: 18, backgroundColor: 'var(--color-bg-secondary)', animation: 'pulse 1.5s ease-in-out infinite' }} />
         )}
 
-        {!loadingPublic && publicCommunities.length === 0 && (
-          <p style={{ fontFamily: 'Lora, serif', fontSize: 13, color: 'var(--color-text-muted)', textAlign: 'center', padding: '12px 0', margin: 0 }}>{t('Aktuell keine öffentlichen Communities verfügbar.')}</p>
+        {!loadingPublic && manualAll.length === 0 && (
+          <p style={{ fontFamily: 'Lora, serif', fontSize: 13, color: 'var(--color-text-muted)', textAlign: 'center', padding: '12px 0', margin: 0 }}>
+            {q ? t('Keine passenden Communities gefunden.') : t('Aktuell keine öffentlichen Communities verfügbar.')}
+          </p>
         )}
 
         {!loadingPublic && publicCommunities.length > 0 && (
@@ -185,7 +269,33 @@ export default function HomeCommunityTab() {
             ))}
           </div>
         )}
+
+        {!q && manualAll.length > 6 && (
+          <ToggleMore open={showAllManual} count={manualAll.length} onClick={() => setShowAllManual(v => !v)} />
+        )}
       </div>
+
+      {/* Bundesländer (automatische Regions-Gruppen) */}
+      {!loadingPublic && regionAll.length > 0 && (
+        <div>
+          <p style={{ ...sectionLabel, display: 'flex', alignItems: 'center', gap: 5, marginBottom: 12 }}>
+            <MapPin size={12} />{' '}{t('Bundesländer')}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {regionGroups.map(c => (
+              <RegionRow
+                key={c.id}
+                community={c}
+                joining={joining === c.id}
+                onOpen={() => navigate(`/community/${c.id}`)}
+                onJoin={() => handleJoin(c)}
+              />
+            ))}
+          </div>
+          {!q && regionAll.length > 6 && (
+            <ToggleMore open={showAllRegions} count={regionAll.length} onClick={() => setShowAllRegions(v => !v)} />
+          )}
+        </div>
+      )}
 
       <Suspense fallback={null}>
         {showCreate && <CreateCommunitySheet onClose={() => setShowCreate(false)} />}

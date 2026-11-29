@@ -954,4 +954,9 @@ export default {
   'Anstößiger Inhalt': 'Offensive content',
   'Spam': 'Spam',
   'Falsche Lehre': 'False teaching',
+  'Communities suchen…': 'Search communities…',
+  'Keine passende eigene Community.': 'No matching community of yours.',
+  'Keine passenden Communities gefunden.': 'No matching communities found.',
+  'Bundesländer': 'States',
+  'Alle anzeigen ({n})': 'Show all ({n})',
 }

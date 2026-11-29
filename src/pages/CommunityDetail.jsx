@@ -1,8 +1,7 @@
 import { useState, lazy, Suspense, useEffect, useRef } from 'react'
-import { scrollContainerToBottom } from '../lib/scroll'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Settings, Copy, LogOut, SendHorizontal,
+  ArrowLeft, Settings, Copy, LogOut,
   MoreVertical, Shield, Plus, Trash2, MapPin, Clock, Pin, Globe, Lock, Users,
   ShieldOff, UserMinus, User, MessageSquare, RefreshCw, Pencil, X, Check, ChevronRight,
   MessageCircle, CalendarDays, HandHeart, HelpCircle, QrCode
@@ -17,7 +16,6 @@ import { communityCover, getInitials as getCommunityInitials } from '../lib/comm
 import { useAuth } from '../hooks/useAuth'
 import { useCommunityDetail } from '../hooks/useCommunityDetail'
 import { useCommunities } from '../hooks/useCommunities'
-import { useChat } from '../hooks/useChat'
 import { useCommunityPrayers } from '../hooks/useCommunityPrayers'
 import PrayerCardList from '../components/prayer/PrayerCardList'
 import { useToast } from '../context/ToastContext'
@@ -33,9 +31,9 @@ import { useIsAppAdmin } from '../hooks/useIsAppAdmin'
 import { useT, tr, getLang } from '../i18n'
 const AddressAutocomplete = lazy(() => import('../components/common/AddressAutocomplete'))
 import CommunityLocationsEditor from '../components/community/CommunityLocationsEditor'
-// Teilen-Sheets aus dem 1:1-Chat (Gebetsanliegen, Bibelvers) – erst beim Öffnen laden
-const PrayerAttachSheet = lazy(() => import('./ConversationView').then(m => ({ default: m.PrayerAttachSheet })))
-const BibleVerseModal = lazy(() => import('./ConversationView').then(m => ({ default: m.BibleVerseModal })))
+// Community-Chat = derselbe Chat wie in Direktnachrichten (Long-Press-Menü, Reaktionen,
+// Antworten, Weiterleiten, Pinnen, Gebet/Vers/Foto) – erst beim Öffnen des Chat-Tabs laden
+const ChatPanel = lazy(() => import('./ConversationView'))
 const RequestJoinSheet = lazy(() => import('../components/community/CommunitySheets').then(m => ({ default: m.RequestJoinSheet })))
 
 // ─── Shared header styles ─────────────────────────────────────
@@ -58,11 +56,6 @@ const metaChip = {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────
-function formatTime(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleTimeString((getLang() === 'en' ? 'en-US' : 'de-DE'), { hour: '2-digit', minute: '2-digit' })
-}
-
 function timeAgo(iso) {
   if (!iso) return ''
   const d = new Date(iso)
@@ -74,24 +67,6 @@ function timeAgo(iso) {
   const diffH = Math.floor(diffMin / 60)
   if (diffH < 24) return tr('vor {n} Std.', { n: diffH })
   return d.toLocaleDateString((getLang() === 'en' ? 'en-US' : 'de-DE'), { day: 'numeric', month: 'short' })
-}
-
-function formatDaySeparator(iso) {
-  const date = new Date(iso)
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const yesterday = new Date(today.getTime() - 86400000)
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  if (d.getTime() === today.getTime()) return tr('Heute')
-  if (d.getTime() === yesterday.getTime()) return tr('Gestern')
-  return date.toLocaleDateString((getLang() === 'en' ? 'en-US' : 'de-DE'), { day: 'numeric', month: 'long', year: 'numeric' })
-}
-
-function sameDay(a, b) {
-  const da = new Date(a), db = new Date(b)
-  return da.getFullYear() === db.getFullYear() &&
-    da.getMonth() === db.getMonth() &&
-    da.getDate() === db.getDate()
 }
 
 // ─── Avatar ───────────────────────────────────────────────────
@@ -108,177 +83,6 @@ function Avatar({ name, size = 38, isChristian, avatarUrl }) {
       color: 'var(--color-bg)', fontFamily: 'Lora, serif', fontSize: size * 0.33, fontWeight: 700,
     }}>
       {initials}
-    </div>
-  )
-}
-
-// ─── Day Separator ────────────────────────────────────────────
-function DaySeparator({ label }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '10px 0 8px' }}>
-      <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-warm-3)' }} />
-      <span style={{ fontFamily: 'Lora, serif', fontSize: 10, color: 'var(--color-text-light)', fontStyle: 'italic', flexShrink: 0 }}>
-        {label}
-      </span>
-      <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-warm-3)' }} />
-    </div>
-  )
-}
-
-// ─── Message Bubble ───────────────────────────────────────────
-function MessageBubble({ msg, isOwn, photoUrl, onViewPhoto }) {
-  const { t } = useT()
-  const navigate = useNavigate()
-  if (msg.is_deleted) {
-    return (
-      <div style={{ display: 'flex', justifyContent: isOwn ? 'flex-end' : 'flex-start', marginBottom: 4 }}>
-        <p style={{ fontFamily: 'Lora, serif', fontSize: 12, fontStyle: 'italic', color: 'var(--color-text-light)', margin: 0 }}>{t('Nachricht gelöscht')}</p>
-      </div>
-    )
-  }
-  const senderName = msg.profiles?.full_name || msg.profiles?.username
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: isOwn ? 'flex-end' : 'flex-start', marginBottom: 6 }}>
-      {!isOwn && senderName && (
-        <p style={{ fontFamily: 'Lora, serif', fontSize: 10, color: 'var(--color-text-muted)', margin: '0 0 2px 4px', fontStyle: 'italic' }}>
-          {senderName}
-        </p>
-      )}
-      <div style={{
-        maxWidth: '80%', padding: '9px 13px',
-        borderRadius: isOwn ? '20px 20px 6px 20px' : '20px 20px 20px 6px',
-        backgroundColor: isOwn ? 'var(--color-bubble-own)' : 'var(--color-bubble-other)',
-        border: isOwn ? '1px solid var(--color-bubble-own-border)' : '1px solid var(--color-bubble-other-border)',
-        boxShadow: 'var(--shadow-bubble)',
-      }}>
-        {msg.type === 'prayer_request' ? (
-          <div>
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px', color: isOwn ? 'var(--color-bubble-own-text-muted)' : 'var(--color-warm-1)', margin: '0 0 4px' }}>{t('🙏 Gebetsanliegen')}</p>
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 13, fontWeight: 700, color: isOwn ? 'var(--color-bubble-own-text)' : 'var(--color-text)', margin: 0 }}>{msg.text}</p>
-            {msg.bible_verse_text && (
-              <p style={{ fontFamily: 'Lora, serif', fontSize: 12, fontStyle: 'italic', color: isOwn ? 'var(--color-bubble-own-text-muted)' : 'var(--color-text-muted)', margin: '4px 0 0', lineHeight: 1.4 }}>{msg.bible_verse_text}</p>
-            )}
-            {/* Zur vollen Gebets-Karte (Beten, Kommentare, Liste, Weiterleiten) */}
-            {(msg.personal_prayer_request_id || msg.prayer_request_id) && (
-              <button
-                onClick={() => navigate(`/prayer/${msg.personal_prayer_request_id || msg.prayer_request_id}`)}
-                style={{
-                  marginTop: 8, padding: '4px 11px', borderRadius: 8,
-                  border: `1.5px solid ${isOwn ? 'var(--color-bubble-own-text-muted)' : 'var(--color-border)'}`,
-                  background: 'transparent',
-                  color: isOwn ? 'var(--color-bubble-own-text)' : 'var(--color-text-secondary)',
-                  fontFamily: 'Lora, serif', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                }}
-              >{t('Öffnen')}</button>
-            )}
-          </div>
-        ) : msg.type === 'photo' ? (
-          msg.is_view_once ? (
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 13.5, fontStyle: 'italic', color: isOwn ? 'var(--color-bubble-own-text)' : 'var(--color-text)', margin: 0 }}>{t('📷 Foto · einmal ansehen')}</p>
-          ) : photoUrl?.(msg.image_path) ? (
-            <img
-              src={photoUrl(msg.image_path)}
-              alt={t('Foto')}
-              onClick={() => onViewPhoto?.(photoUrl(msg.image_path))}
-              style={{ maxWidth: 220, width: '100%', borderRadius: 12, display: 'block', cursor: 'pointer' }}
-            />
-          ) : (
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 13.5, fontStyle: 'italic', margin: 0 }}>{t('📷 Foto nicht verfügbar')}</p>
-          )
-        ) : msg.type === 'bible_verse' ? (
-          <div>
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 13, fontWeight: 700, color: isOwn ? 'var(--color-bubble-own-text)' : 'var(--color-text)', margin: '0 0 3px' }}>📖 {msg.bible_verse_reference}</p>
-            <p style={{ fontFamily: 'Lora, serif', fontSize: 12, fontStyle: 'italic', color: isOwn ? 'var(--color-bubble-own-text-muted)' : 'var(--color-text-muted)', margin: 0, lineHeight: 1.5 }}>{msg.bible_verse_text}</p>
-          </div>
-        ) : (
-          <p style={{ fontFamily: 'Lora, serif', fontSize: 14, color: isOwn ? 'var(--color-bubble-own-text)' : 'var(--color-text)', margin: 0, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {msg.text}
-          </p>
-        )}
-      </div>
-      <span style={{ fontFamily: 'Lora, serif', fontSize: 10, color: 'var(--color-text-light)', margin: isOwn ? '2px 4px 0 0' : '2px 0 0 4px' }}>
-        {formatTime(msg.created_at)}
-      </span>
-    </div>
-  )
-}
-
-// ─── Input Bar ────────────────────────────────────────────────
-function InputBar({ onSend, onOpenPrayer, onOpenVerse, onOpenPhoto }) {
-  const { t } = useT()
-  const [text, setText] = useState('')
-  const [showAttach, setShowAttach] = useState(false)
-  const textareaRef = useRef(null)
-
-  function handleSend() {
-    if (!text.trim()) return
-    onSend(text)
-    setText('')
-    if (textareaRef.current) textareaRef.current.style.height = 'auto'
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
-  }
-
-  function autoResize() {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 110) + 'px'
-  }
-
-  const attachBtn = {
-    flex: 1, padding: '10px 8px', borderRadius: 12, border: '1.5px solid var(--color-warm-3)',
-    backgroundColor: 'var(--color-bg-secondary)', fontFamily: 'Lora, serif', fontSize: 13, fontWeight: 500,
-    color: 'var(--color-text)', cursor: 'pointer', textAlign: 'center',
-  }
-
-  return (
-    <div style={{ backgroundColor: 'var(--color-white)', borderTop: '1px solid var(--color-warm-3)', flexShrink: 0, width: '100%' }}>
-      {/* Anhang-Menü wie im Chat: Gebet, Bibelvers, Foto */}
-      {showAttach && (
-        <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-warm-3)', display: 'flex', gap: 10 }}>
-          <button onClick={() => { setShowAttach(false); onOpenPrayer?.() }} style={attachBtn}>{t('🙏 Gebetsanliegen teilen')}</button>
-          <button onClick={() => { setShowAttach(false); onOpenVerse?.() }} style={attachBtn}>{t('📖 Bibelvers teilen')}</button>
-          <button onClick={() => { setShowAttach(false); onOpenPhoto?.() }} style={attachBtn}>{t('📷 Foto senden')}</button>
-        </div>
-      )}
-    <div style={{
-      padding: '10px 14px',
-      display: 'flex',
-      alignItems: 'flex-end',
-      gap: 10,
-    }}>
-      <button
-        onClick={() => setShowAttach(v => !v)}
-        aria-label={t('Anhängen')}
-        style={{
-          width: 38, height: 38, borderRadius: '50%', border: 'none', flexShrink: 0,
-          backgroundColor: showAttach ? 'var(--color-warm-1)' : 'var(--color-warm-4)',
-          color: showAttach ? 'var(--color-bg)' : 'var(--color-warm-1)',
-          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        <Plus size={18} />
-      </button>
-      <textarea
-        ref={textareaRef}
-        value={text}
-        onChange={e => { setText(e.target.value); autoResize() }}
-        onKeyDown={handleKeyDown}
-        placeholder={t('Nachricht schreiben…')}
-        rows={1}
-        style={{ flex: 1, resize: 'none', border: '1.5px solid var(--color-warm-3)', borderRadius: 20, padding: '8px 14px', fontFamily: 'Lora, serif', fontSize: 14, color: 'var(--color-text)', backgroundColor: 'var(--color-bg)', outline: 'none', lineHeight: 1.5, overflow: 'hidden' }}
-      />
-      <button
-        onClick={handleSend}
-        disabled={!text.trim()}
-        style={{ width: 38, height: 38, borderRadius: '50%', border: 'none', flexShrink: 0, backgroundColor: text.trim() ? 'var(--color-warm-1)' : 'var(--color-warm-4)', color: text.trim() ? 'var(--color-bg)' : 'var(--color-text-light)', cursor: text.trim() ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-      >
-        <SendHorizontal size={18} />
-      </button>
-    </div>
     </div>
   )
 }
@@ -1376,17 +1180,6 @@ export default function CommunityDetail() {
     updateCommunity, joinRequests, respondToJoinRequest,
     questions, answerQuestion,
   } = useCommunityDetail(id)
-  const {
-    messages, loading: chatLoading, sendMessage, deleteMessage, updateMessage,
-    sendPrayerRequest, sendBibleVerse, sendPhoto, photoUrl,
-  } = useChat(conversationId)
-  // Anhänge im Chat (Gebet / Bibelvers / Foto)
-  const [showPrayerSheet, setShowPrayerSheet] = useState(false)
-  const [showVerseSheet, setShowVerseSheet] = useState(false)
-  const [photoDraft, setPhotoDraft] = useState(null) // { file, url }
-  const [photoSending, setPhotoSending] = useState(false)
-  const [viewerUrl, setViewerUrl] = useState(null)
-  const photoInputRef = useRef(null)
   const { prayers, loading: prayersLoading, createPrayer, reload: reloadPrayers } = useCommunityPrayers(id, conversationId)
 
   // Deep-Link aus Benachrichtigungen: /community/:id?tab=questions|events
@@ -1407,77 +1200,8 @@ export default function CommunityDetail() {
   const [showShareQr, setShowShareQr] = useState(false)
   const [requestSent, setRequestSent] = useState(false)
   
-  const messagesEndRef = useRef(null)
-  const messagesContainerRef = useRef(null)
-  const isAtBottomRef = useRef(true)
-
   const upcomingEvents = events.filter(e => new Date(e.starts_at) >= new Date())
   const pastEvents = events.filter(e => new Date(e.starts_at) < new Date())
-
-  useEffect(() => {
-    if (activeTab !== 'chat') return
-    if (!chatLoading && isAtBottomRef.current) {
-      scrollContainerToBottom(messagesContainerRef.current, 'smooth')
-    }
-  }, [messages.length, chatLoading, activeTab])
-
-  useEffect(() => {
-    if (activeTab !== 'chat' || chatLoading) return
-    scrollContainerToBottom(messagesContainerRef.current, 'auto')
-  }, [chatLoading, activeTab])
-
-  function handleScroll() {
-    const c = messagesContainerRef.current
-    if (!c) return
-    isAtBottomRef.current = c.scrollHeight - c.scrollTop - c.clientHeight < 60
-  }
-
-  async function handleSend(text) {
-    isAtBottomRef.current = true
-    await sendMessage(text)
-    setTimeout(() => scrollContainerToBottom(messagesContainerRef.current, 'smooth'), 50)
-  }
-
-  function scrollChatDown() {
-    isAtBottomRef.current = true
-    setTimeout(() => scrollContainerToBottom(messagesContainerRef.current, 'smooth'), 50)
-  }
-
-  async function handleSendPrayer(item) {
-    setShowPrayerSheet(false)
-    await sendPrayerRequest(item.id, item.title, item.description, true)
-    scrollChatDown()
-  }
-
-  async function handleSendVerse(att) {
-    await sendBibleVerse(att)
-    scrollChatDown()
-  }
-
-  function handlePhotoPick(e) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setPhotoDraft({ file, url: URL.createObjectURL(file) })
-  }
-
-  function cancelPhotoDraft() {
-    if (photoSending) return
-    if (photoDraft) URL.revokeObjectURL(photoDraft.url)
-    setPhotoDraft(null)
-  }
-
-  async function confirmSendPhoto() {
-    if (!photoDraft || photoSending) return
-    setPhotoSending(true)
-    // In Gruppen immer als normales Foto (kein „einmal ansehen“)
-    const res = await sendPhoto(photoDraft.file, { viewOnce: false })
-    if (res?.error) showToast(t('Foto konnte nicht gesendet werden'), 'error')
-    URL.revokeObjectURL(photoDraft.url)
-    setPhotoDraft(null)
-    setPhotoSending(false)
-    scrollChatDown()
-  }
 
   async function handleRoleChange(userId, role) {
     try {
@@ -1761,48 +1485,27 @@ export default function CommunityDetail() {
         {/* Tab content */}
         <div style={{ flex: 1, overflow: 'hidden', display: isMember ? 'flex' : 'none', flexDirection: 'column' }}>
 
-          {/* CHAT tab */}
+          {/* CHAT tab – gleicher Chat wie in Direktnachrichten */}
           {shownTab === 'chat' && (
-            <>
-              <div ref={messagesContainerRef} onScroll={handleScroll} style={{ flex: 1, overflowY: 'auto', padding: '12px 12px 8px' }}>
-                {chatLoading && messages.length === 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {[false, true, false, true, false].map((right, i) => (
-                      <div key={i} style={{ display: 'flex', justifyContent: right ? 'flex-end' : 'flex-start' }}>
-                        <div style={{ height: 36, width: '45%', borderRadius: 16, backgroundColor: 'var(--color-warm-4)', animation: 'pulse 1.5s ease-in-out infinite' }} />
-                      </div>
-                    ))}
+            conversationId ? (
+              <Suspense fallback={null}>
+                <ChatPanel
+                  embedded
+                  conversationId={conversationId}
+                  renderCustomMessage={msg => msg.type === 'join_request'
+                    ? <JoinRequestCard msg={msg} isAdmin={isAdmin} onDecide={handleRespondJoinRequest} />
+                    : null}
+                />
+              </Suspense>
+            ) : (
+              <div style={{ flex: 1, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {[false, true, false, true].map((right, i) => (
+                  <div key={i} style={{ display: 'flex', justifyContent: right ? 'flex-end' : 'flex-start' }}>
+                    <div style={{ height: 36, width: '45%', borderRadius: 16, backgroundColor: 'var(--color-warm-4)', animation: 'pulse 1.5s ease-in-out infinite' }} />
                   </div>
-                )}
-                {!chatLoading && messages.length === 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: '40px 16px', textAlign: 'center' }}>
-                    <p style={{ fontSize: 36, margin: '0 0 10px' }}>💬</p>
-                    <p style={{ fontFamily: 'Lora, serif', fontSize: 15, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 5px' }}>{t('Noch keine Nachrichten')}</p>
-                    <p style={{ fontFamily: 'Lora, serif', fontSize: 12, color: 'var(--color-text-muted)', fontStyle: 'italic', margin: 0 }}>{t('Schreib die erste Nachricht!')}</p>
-                  </div>
-                )}
-                {messages.map((msg, i) => {
-                  const prev = messages[i - 1]
-                  const showDay = !prev || !sameDay(msg.created_at, prev.created_at)
-                  const isOwn = msg.sender_id === user?.id
-                  return (
-                    <div key={msg.id || `opt-${i}`}>
-                      {showDay && <DaySeparator label={formatDaySeparator(msg.created_at)} />}
-                      {msg.type === 'join_request'
-                        ? <JoinRequestCard msg={msg} isAdmin={isAdmin} onDecide={handleRespondJoinRequest} />
-                        : <MessageBubble msg={msg} isOwn={isOwn} photoUrl={photoUrl} onViewPhoto={setViewerUrl} />}
-                    </div>
-                  )
-                })}
-                <div ref={messagesEndRef} />
+                ))}
               </div>
-              <InputBar
-                onSend={handleSend}
-                onOpenPrayer={() => setShowPrayerSheet(true)}
-                onOpenVerse={() => setShowVerseSheet(true)}
-                onOpenPhoto={() => photoInputRef.current?.click()}
-              />
-            </>
+            )
           )}
 
           {/* PINNWAND tab */}
@@ -1969,38 +1672,6 @@ export default function CommunityDetail() {
       )}
       {showAddPrayer && (
         <AddPrayerSheet onClose={() => setShowAddPrayer(false)} onSubmit={handleAddPrayer} />
-      )}
-
-      {/* Chat-Anhänge: Datei-Feld, Foto-Vorschau, Gebet-/Bibelvers-Sheets, Foto-Ansicht */}
-      <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoPick} style={{ display: 'none' }} />
-      {showPrayerSheet && (
-        <Suspense fallback={null}>
-          <PrayerAttachSheet onClose={() => setShowPrayerSheet(false)} onSelect={handleSendPrayer} />
-        </Suspense>
-      )}
-      {showVerseSheet && (
-        <Suspense fallback={null}>
-          <BibleVerseModal onClose={() => setShowVerseSheet(false)} onSend={handleSendVerse} />
-        </Suspense>
-      )}
-      {photoDraft && (
-        <div onClick={cancelPhotoDraft} style={{ position: 'fixed', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, backgroundColor: 'var(--color-bg)', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', boxShadow: '0 -8px 32px rgba(0,0,0,0.25)' }}>
-            <div style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: 'var(--color-warm-3)', margin: '0 auto 14px' }} />
-            <img src={photoDraft.url} alt={t('Vorschau')} style={{ width: '100%', maxHeight: '46vh', objectFit: 'contain', borderRadius: 14, backgroundColor: 'var(--color-bg-secondary)' }} />
-            <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-              <button onClick={cancelPhotoDraft} disabled={photoSending} style={{ flex: 1, padding: '12px 0', borderRadius: 12, border: '1.5px solid var(--color-warm-3)', background: 'none', cursor: 'pointer', fontFamily: 'Lora, serif', fontSize: 14, color: 'var(--color-text)' }}>{t('Abbrechen')}</button>
-              <button onClick={confirmSendPhoto} disabled={photoSending} style={{ flex: 2, padding: '12px 0', borderRadius: 12, border: 'none', cursor: photoSending ? 'default' : 'pointer', backgroundColor: 'var(--color-warm-1)', color: 'var(--color-bg)', fontFamily: 'Lora, serif', fontSize: 14, fontWeight: 700, opacity: photoSending ? 0.6 : 1 }}>
-                {photoSending ? t('Sende…') : t('Senden')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {viewerUrl && (
-        <div onClick={() => setViewerUrl(null)} style={{ position: 'fixed', inset: 0, zIndex: 220, backgroundColor: 'rgba(0,0,0,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <img src={viewerUrl} alt={t('Foto')} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8 }} />
-        </div>
       )}
 
       <style>{'\n        @keyframes spin { to { transform: rotate(360deg); } }\n        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }\n        @keyframes sheetSlideUp { from{transform:translateX(-50%) translateY(100%)} to{transform:translateX(-50%) translateY(0)} }\n      '}</style>
