@@ -271,6 +271,7 @@ export default function UserProfile() {
   const flag = countryObj ? countryToFlag(countryObj.code) : ''
   const cityLabel = [profile.city, countryObj?.name].filter(Boolean).join(' · ')
   const cityVisible = profile.show_city !== false && (cityLabel || flag)
+  const onWorldMap = !!(profile.show_on_world_map && profile.has_location)
   const churchVisible = profile.show_church !== false && profile.church_name
   const bioVisible = profile.show_bio !== false && (profile.bio_text || profile.bio)
   const bioText = profile.bio_text || profile.bio
@@ -449,11 +450,25 @@ export default function UserProfile() {
               gap: 6,
             }}
           >
-            {cityVisible && (
+            {cityVisible && (onWorldMap ? (
+              // Ort antippen → Weltkarte öffnet genau dieses Profil (?focus=)
+              <button
+                type="button"
+                onClick={() => navigate(`/worldmap?focus=${profile.id}`)}
+                aria-label={t('Auf der Weltkarte anzeigen')}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 4,
+                  background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                  font: 'inherit', color: 'var(--color-accent-dark)',
+                }}
+              >
+                <MapPin size={13} /> {flag && `${flag} `}{cityLabel}
+              </button>
+            ) : (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <MapPin size={13} /> {flag && `${flag} `}{cityLabel}
               </span>
-            )}
+            ))}
             {cityVisible && churchVisible && <span aria-hidden> · </span>}
             {churchVisible && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
