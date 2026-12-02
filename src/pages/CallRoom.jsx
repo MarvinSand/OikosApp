@@ -185,7 +185,7 @@ export default function CallRoom() {
           <button onClick={() => leaveBreakout()} style={{ border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', background: '#0E151D', color: '#fff', fontSize: 12 }}>{t('Zurück zum Hauptraum')}</button>
         </div>
       )}
-      {showBreak && connected && <div style={{ position: 'relative' }}><BreakoutPanel breakout={s.breakout} myGroup={s.myGroup} onClose={() => setShowBreak(false)} /></div>}
+      {showBreak && connected && <BreakoutPanel breakout={s.breakout} myGroup={s.myGroup} onClose={() => setShowBreak(false)} />}
 
       {isLeader && <StudyLeaderControls />}
 

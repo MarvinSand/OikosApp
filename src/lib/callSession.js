@@ -299,7 +299,15 @@ export async function leaveBreakout(restore = true) {
   emit()
 }
 
-// Host: Teilnehmer (ohne Leitung/Host) zufällig auf `count` Gruppen verteilen und allen mitteilen.
+// Host: Gruppen (`[{id:'b1', members:[userIds]}]`) allen mitteilen (zufällig oder manuell erstellt).
+export async function assignBreakouts(groups) {
+  if (!room || !isRoomHost(state.meta, room.localParticipant.identity)) return false
+  emit({ breakout: { groups } })
+  await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ groups })), { reliable: true, topic: 'breakout-assign' }).catch(() => {})
+  return true
+}
+
+// Host: Teilnehmer (ohne Leitung/Host) zufällig auf `count` Gruppen verteilen.
 export async function startBreakouts(count) {
   if (!room || !isRoomHost(state.meta, room.localParticipant.identity)) return false
   const n = Math.min(9, Math.max(2, Math.floor(count)))
@@ -307,9 +315,7 @@ export async function startBreakouts(count) {
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]] }
   const groups = Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, members: [] }))
   ids.forEach((id, i) => groups[i % n].members.push(id))
-  emit({ breakout: { groups } })
-  await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ groups })), { reliable: true, topic: 'breakout-assign' }).catch(() => {})
-  return true
+  return assignBreakouts(groups)
 }
 
 // Host: alle zurück in den Hauptraum.

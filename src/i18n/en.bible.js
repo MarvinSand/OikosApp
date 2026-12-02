@@ -131,4 +131,10 @@ export default {
   'Hauptraum': 'Main room',
   'Alle zurückholen': 'Bring everyone back',
   'Zurück zum Hauptraum': 'Back to main room',
+  'Noch niemand sonst im Raum': 'No one else in the room yet',
+  'Zufällig': 'Random',
+  'Manuell': 'Manual',
+  'Gruppen starten': 'Start groups',
+  'Personen verschieben': 'Move people',
+  'Übernehmen': 'Apply',
 }
