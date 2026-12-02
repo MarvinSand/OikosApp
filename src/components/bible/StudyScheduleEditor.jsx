@@ -46,6 +46,19 @@ export function scheduleInvalid(s) {
   return s.recurrence_freq === 'custom' && hasInvalidSlot(s.recurrence_dates)
 }
 
+// DB-Zeile → Formular (zum Bearbeiten)
+export function rowToSchedule(r) {
+  if (!r?.starts_at) return emptySchedule()
+  const loc = v => v ? toLocalInput(new Date(v)) : ''
+  return {
+    starts_at: loc(r.starts_at), ends_at: loc(r.ends_at),
+    recurrence_freq: r.recurrence_freq || '', recurrence_interval: r.recurrence_interval || 1,
+    recurrence_weekdays: r.recurrence_weekdays || [], recurrence_end_date: r.recurrence_end_date || '',
+    recurrence_dates: Array.isArray(r.recurrence_dates)
+      ? r.recurrence_dates.map(d => typeof d === 'string' ? { start: loc(d), end: '' } : { start: loc(d.start), end: loc(d.end) }) : [],
+  }
+}
+
 // Formular → DB-Spalten von call_rooms (gleiche Regeln wie bei Karten-Events)
 export function scheduleToRow(s) {
   const f = s.recurrence_freq

@@ -78,7 +78,10 @@ export default function CallRoom() {
 
   const room = getCallRoom()
   const connected = s.status === 'connected' && room && s.roomId === roomId
-  const participants = connected ? [room.localParticipant, ...room.remoteParticipants.values()] : []
+  const allParticipants = connected ? [room.localParticipant, ...room.remoteParticipants.values()] : []
+  // Hauptraum zeigt nur, wer nicht in eine Gruppe eingeteilt ist; die Gruppen stehen separat darunter.
+  const assigned = new Set((s.breakout?.groups || []).flatMap(g => g.members))
+  const participants = s.breakout && !s.myGroup ? allParticipants.filter(p => !assigned.has(p.identity)) : allParticipants
   const mic = connected && room.localParticipant.isMicrophoneEnabled
   const cam = connected && room.localParticipant.isCameraEnabled
 
@@ -147,7 +150,7 @@ export default function CallRoom() {
           </button>
         )}
         <button onClick={() => setShowList(v => !v)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
-          <Users size={18} /> {participants.length}
+          <Users size={18} /> {allParticipants.length}
         </button>
       </div>
 
@@ -183,7 +186,7 @@ export default function CallRoom() {
           )}
           {showList && (
             <div style={{ position: 'absolute', top: 4, right: 12, background: '#1c2733', borderRadius: 12, padding: 12, minWidth: 180, maxHeight: '50%', overflowY: 'auto', boxShadow: '0 6px 24px rgba(0,0,0,.5)' }}>
-              {participants.map(p => {
+              {allParticipants.map(p => {
                 const pLeader = isStudyLeader(s.meta, p.identity)
                 const primary = p.identity === s.meta?.leaderId
                 return (
@@ -222,6 +225,16 @@ export default function CallRoom() {
           onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
 
+      {connected && s.breakout && !s.myGroup && (
+        <div style={{ flexShrink: 0, maxHeight: 110, overflowY: 'auto', padding: '6px 16px', background: '#16212c', borderTop: '1px solid #26323f', fontSize: 12 }}>
+          {s.breakout.groups.filter(g => g.members.length > 0).map(g => (
+            <div key={g.id} style={{ padding: '2px 0' }}>
+              <b>{t('Gruppe')} {Number(g.id.slice(1))}:</b>{' '}
+              <span style={{ opacity: .8 }}>{g.members.map(id => allParticipants.find(p => p.identity === id)?.name || '…').join(', ')}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {s.myGroup && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: '#3A5F8A', fontSize: 13 }}>
           <span style={{ flex: 1 }}>{t('Gruppe')} {Number(String(s.myGroup).slice(1))}</span>
