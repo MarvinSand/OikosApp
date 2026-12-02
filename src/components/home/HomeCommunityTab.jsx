@@ -1,6 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Users, Plus, Compass, Hash, Search, X, MapPin, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, Compass, Hash, Search, X, MapPin, ChevronDown, ChevronUp } from 'lucide-react'
 import { useCommunities } from '../../hooks/useCommunities'
 import { useCommunityMembersPreview } from '../../hooks/useCommunityMembersPreview'
 import { useAuth } from '../../hooks/useAuth'
@@ -8,7 +8,7 @@ import { useToast } from '../../context/ToastContext'
 import { supabase } from '../../lib/supabase'
 import { readCache, writeCache } from '../../lib/swrCache'
 import CommunityCard from '../community/CommunityCard'
-import PeopleYouMayKnow from './PeopleYouMayKnow'
+import SiblingsSection from './SiblingsSection'
 import { useT } from '../../i18n'
 
 // Lazy: CreateCommunitySheet zieht AddressAutocomplete (Google-Maps-Loader)
@@ -153,21 +153,8 @@ export default function HomeCommunityTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28, minWidth: 0, maxWidth: '100%' }}>
-      {/* Zu den Geschwistern */}
-      <button
-        onClick={() => navigate('/friends?tab=friends')}
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
-          padding: '10px 18px', borderRadius: 999, border: 'none', cursor: 'pointer',
-          backgroundColor: 'var(--color-accent)', color: '#fff',
-          fontFamily: 'Lora, serif', fontSize: 14, fontWeight: 700,
-          boxShadow: '0 4px 14px rgba(58,46,36,0.1)',
-        }}
-      >
-        <Users size={17} />{' '}{t('Geschwister')}</button>
-
-      {/* Neue Geschwister, die man vielleicht kennt */}
-      <PeopleYouMayKnow />
+      {/* Geschwister direkt oben (wenige, „Alle anzeigen“ für die volle Liste) */}
+      <SiblingsSection />
 
       {/* Erstellen / Beitreten */}
       <div style={{ display: 'flex', gap: 10 }}>

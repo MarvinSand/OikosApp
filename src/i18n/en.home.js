@@ -959,4 +959,11 @@ export default {
   'Keine passenden Communities gefunden.': 'No matching communities found.',
   'Bundesländer': 'States',
   'Alle anzeigen ({n})': 'Show all ({n})',
+  'Alle anzeigen': 'Show all',
+  'Passend': 'Best match',
+  'Neu dabei': 'Newest',
+  '1 gemeinsames Geschwister': '1 mutual sibling',
+  '{n} gemeinsame Geschwister': '{n} mutual siblings',
+  'Gemeinsame Geschwister mit {v1}': 'Mutual siblings with {v1}',
+  'Noch keine Vorschläge.': 'No suggestions yet.',
 }

@@ -411,11 +411,13 @@ function FriendsTab() {
             const status = getFriendshipStatus(u.id)
             return (
               <div key={u.id} style={personRow}>
-                <Avatar name={u.full_name || u.username} isChristian={u.is_christian} avatarUrl={u.avatar_url} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={nameText}>{u.full_name || u.username}</p>
-                  <p style={usernameText}>@{u.username}</p>
-                </div>
+                <button onClick={() => navigate(`/user/${u.id}`, { state: profilePreviewState(u) })} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>
+                  <Avatar name={u.full_name || u.username} isChristian={u.is_christian} avatarUrl={u.avatar_url} />
+                  <div style={{ minWidth: 0 }}>
+                    <p style={nameText}>{u.full_name || u.username}</p>
+                    <p style={usernameText}>@{u.username}</p>
+                  </div>
+                </button>
                 {status === 'none' && (
                   <button onClick={() => handleSend(u.id)} disabled={sending === u.id} style={connectBtn}>
                     {sending === u.id ? '…' : t('Verbinden')}
