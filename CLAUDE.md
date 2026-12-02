@@ -8,6 +8,10 @@
 
 - `oikos_maps.center_name` (≤ 40 Zeichen) und `center_color` (`#RRGGBB`) – beides optional, Standard = Nutzername + `--color-warm-1`. Einstellbar in den Map-Einstellungen (`CenterControls` in `MapSettingsSheet.jsx`, speichert sofort, auch bei der Systemkarte erlaubt: `updateMap` zählt die Felder wie den Hintergrund). `MapCanvas` bekommt `centerName`/`centerColor` (Name bricht auf bis zu 3 Zeilen um, Schriftfarbe automatisch per `isDark`); gesetzt in `MapView`, `PublicMapView`, `MapPreviewSheet` (`usePublicMap` lädt die Spalten mit). `phase109` ist live eingespielt.
 
+## Sprach-/Videoräume mit LiveKit (Dez. 2026, phase115, Prototyp)
+
+- Tab „Räume“ in `CommunityDetail` (`CallRoomsPanel`), Tabelle `call_rooms` (Mitglieder lesen/anlegen, Ersteller/Admin löschen), Seite `/call/:roomId` (`pages/CallRoom.jsx`, `livekit-client`, eigener Lazy-Chunk). Token nur serverseitig: Edge Function `livekit-token` (prüft Mitgliedschaft, JWT 2 h). Secrets in Supabase: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Simulcast + adaptiveStream + dynacast an; max. 6 Videos gleichzeitig abonniert (`MAX_VISIBLE_VIDEOS`), Rest nur Audio. Mikrofon-Rechte: iOS `NSMicrophoneUsageDescription`, Android `RECORD_AUDIO`. **Status:** Migration phase115 + Function-Deploy prüfen, ob live.
+
 ## Community-Chat = DM-Chat, Suche & Entdecken (Nov. 2026, phase114)
 
 - Der Chat-Tab in `CommunityDetail` rendert jetzt `ConversationView` mit `embedded` + `conversationId` (lazy) – **eine** Chat-Implementierung für DM, Community-Vollbild und Community-Tab: Long-Press/Rechtsklick-Menü (Reaktionen, Antworten, Weiterleiten, Kopieren, Pinnen, Löschen, Melden/Blockieren), Antwort-Zitate, Pin-Leiste, Gebet/Vers/Foto. `embedded`: kein eigener Kopf, Eingabeleiste im Fluss (`inFlow`, kein `.chat-input-bar` → kein iOS-Geisterfläche-Problem). Sondertypen über `renderCustomMessage(msg)` (hier `join_request` → `JoinRequestCard`). Fotos in Community-Chats nie „einmal ansehen“. Der frühere vereinfachte Chat (eigene `MessageBubble`/`InputBar` in `CommunityDetail`) ist entfernt – neue Chat-Features nur noch in `ConversationView`.

@@ -4,8 +4,9 @@ import {
   ArrowLeft, Settings, Copy, LogOut,
   MoreVertical, Shield, Plus, Trash2, MapPin, Clock, Pin, Globe, Lock, Users,
   ShieldOff, UserMinus, User, MessageSquare, RefreshCw, Pencil, X, Check, ChevronRight,
-  MessageCircle, CalendarDays, HandHeart, HelpCircle, QrCode
+  MessageCircle, CalendarDays, HandHeart, HelpCircle, QrCode, Video
 } from 'lucide-react'
+const CallRoomsPanel = lazy(() => import('../components/community/CallRoomsPanel'))
 import QrShareSheet from '../components/common/QrShareSheet'
 import { communityLink } from '../lib/qrLinks'
 import SegmentedTabs from '../components/layout/SegmentedTabs'
@@ -1186,7 +1187,7 @@ export default function CommunityDetail() {
   const [searchParams] = useSearchParams()
   const [activeTab, setActiveTab] = useState(() => {
     const t = searchParams.get('tab')
-    return ['chat', 'board', 'events', 'prayers', 'questions', 'reports'].includes(t) ? t : 'chat'
+    return ['chat', 'board', 'events', 'prayers', 'rooms', 'questions', 'reports'].includes(t) ? t : 'chat'
   })
   const [showSettings, setShowSettings] = useState(false)
   const [showCreateEvent, setShowCreateEvent] = useState(false)
@@ -1310,6 +1311,7 @@ export default function CommunityDetail() {
     { key: 'board', label: t('Pinnwand'), icon: Pin },
     { key: 'events', label: t('Events'), icon: CalendarDays },
     { key: 'prayers', label: t('Gebete'), icon: HandHeart },
+    { key: 'rooms', label: t('Räume'), icon: Video },
     ...(isGemeinde ? [{ key: 'questions', label: t('Fragen'), icon: HelpCircle }] : []),
     ...(isAdmin ? [{ key: 'reports', label: t('Meldungen'), icon: Shield }] : []),
   ]
@@ -1605,6 +1607,10 @@ export default function CommunityDetail() {
           )}
 
           {/* FRAGEN tab */}
+          {shownTab === 'rooms' && (
+            <Suspense fallback={null}><CallRoomsPanel communityId={community.id} isAdmin={isAdmin} /></Suspense>
+          )}
+
           {shownTab === 'questions' && isGemeinde && (
             <div style={{ flex: 1, overflowY: 'auto', padding: '14px 12px' }}>
               {questions.length === 0 ? (
