@@ -4,6 +4,10 @@ name: Build cross-references data
 # und committet sie auf den gewählten Branch. Manuell: Actions → Run workflow.
 on:
   workflow_dispatch:
+  # Einmalig automatisch beim Push dieses Workflows auf den Feature-Branch (Daten fehlen dann noch).
+  push:
+    branches: [claude/project-thread-4nf58j]
+    paths: ['.github/workflows/build-crossrefs.yml']
 
 permissions:
   contents: write
@@ -16,13 +20,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Skip if data exists
+        id: chk
+        run: test -f public/crossrefs/GEN.json && echo skip=1 >> "$GITHUB_OUTPUT" || true
       - name: Download OpenBible cross-references
+        if: steps.chk.outputs.skip != '1'
         run: |
           curl -fsSL -o /tmp/cr.zip https://a.openbible.info/data/cross-references.zip
           unzip -o /tmp/cr.zip -d /tmp/cr
       - name: Build JSON shards
+        if: steps.chk.outputs.skip != '1'
         run: node scripts/build-crossrefs.mjs "$(ls /tmp/cr/*.txt | head -1)"
       - name: Commit
+        if: steps.chk.outputs.skip != '1'
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
