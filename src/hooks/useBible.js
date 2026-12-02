@@ -138,7 +138,7 @@ export function usePassageText(bibleId, book, chapter, verseStart, verseEnd) {
 // "Mehr laden"/erneutes Tippen nicht dieselben Verse noch einmal abruft).
 const verseTextCache = new Map() // `${bibleId}:${ref}` -> { reference, text }
 
-async function loadVerseSnippet(bibleId, ref) {
+export async function loadVerseSnippet(bibleId, ref) {
   const key = `${bibleId}:${ref}`
   if (verseTextCache.has(key)) return verseTextCache.get(key)
   try {

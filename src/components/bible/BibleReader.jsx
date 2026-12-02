@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ChevronDown, BookMarked, Bookmark, StickyNote, X, Search, Plus, Star, Share2, Lock, Globe, Home as HomeIcon, UserCheck, Users, ChevronUp, MoreHorizontal, Link2, Maximize2, Radio } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, BookMarked, Bookmark, X, Search, Plus, Star, Maximize2, Radio } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useCommunities } from '../../hooks/useCommunities'
 import {
@@ -13,9 +13,7 @@ import { useToast } from '../../context/ToastContext'
 import { useT } from '../../i18n'
 import { BIBLE_BOOKS, findBook } from '../../lib/bibleBooks'
 import SavedVersesSheet from './SavedVersesSheet'
-import BibleReferenceChip from './BibleReferenceChip'
-import BibleNoteCard from './BibleNoteCard'
-import { HIGHLIGHT_COLORS, PRIMARY_COLORS, MORE_COLORS, resolveHighlightColor, highlightTextColor, colorsEqual, isCustomHex, normalizeColorKey } from '../../lib/bibleColors'
+import { resolveHighlightColor, highlightTextColor } from '../../lib/bibleColors'
 import { formatReferenceLabel, parseBibleLinkParams, buildBibleLink } from '../../lib/bibleLink'
 import { verseTextFromContainer } from '../../lib/biblePassageHtml'
 import { createFeedPost } from '../../hooks/useFeed'
@@ -25,7 +23,7 @@ import VersePickerSheet from './VersePickerSheet'
 import VersionPicker from './VersionPicker'
 import StudyBanner from './StudyBanner'
 import { useCallSession, isStudyLeader, setVerseSync, publishStudyView, setFollow } from '../../lib/callSession'
-import VisibilityPicker, { VISIBILITY_OPTIONS } from '../common/VisibilityPicker'
+import VerseSheet from './VerseSheet'
 
 const BIBLE_ID_STORAGE_KEY = 'oikos_bible_version_id'
 const NO_PARAMS = new URLSearchParams()
@@ -471,8 +469,14 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
 
       {/* Marker-Aktionsleiste */}
       {selectedVerses.size > 0 && (
-        <VerseActionBar
+        <VerseSheet
           inPanel={embedded}
+          book={book}
+          chapter={chapter}
+          verseStart={verseStart}
+          verseEnd={verseEnd}
+          bibleId={bibleId}
+          onJumpTo={(r) => goToChapter(r.book, r.chapter, r.verseStart)}
           referenceLabel={referenceLabel()}
           existingHighlight={verseStart != null ? highlightFor(verseStart) : null}
           bookmarked={verseStart != null && verseEnd === verseStart && isBookmarked(verseStart)}
@@ -615,307 +619,3 @@ function YouVersionBadge({ yv }) {
     </button>
   )
 }
-
-function VerseActionBar({
-  inPanel, referenceLabel, existingHighlight, bookmarked, showBookmark, notes, currentUserId, noteDraft, setNoteDraft, noteLinks, setNoteLinks, onOpenLinkPicker,
-  noteVisibility, setNoteVisibility, noteCommunityId, setNoteCommunityId, noteSiblingIds, setNoteSiblingIds, myCommunities,
-  linkedFeedPosts, linkedPrayers, linkedCreeds, referencesLoading,
-  savedColors, recentColors, isColorSaved, onToggleSaveColor,
-  onClose, onHighlight, onRemoveHighlight, onBookmark, onSaveNote, onRemoveNote, onShareToFeed,
-}) {
-  const navigate = useNavigate()
-  const { t } = useT()
-  const [showVisibilityPicker, setShowVisibilityPicker] = useState(false)
-  // Erst Name + Farben; Notiz, Verknüpfung und Erwähnungen erst nach Hochziehen des Griffs.
-  const [expanded, setExpanded] = useState(false)
-  const dragY = useRef(null)
-  const [showReferences, setShowReferences] = useState(false)
-  const activeHex = existingHighlight && isCustomHex(existingHighlight.color)
-    ? normalizeColorKey(existingHighlight.color)
-    : null
-  const [showMoreColors, setShowMoreColors] = useState(false)
-  const [showPublicNotes, setShowPublicNotes] = useState(false)
-  const otherNotes = notes.filter(n => !n.isOwn)
-  const visibilityObj = VISIBILITY_OPTIONS.find(o => o.key === noteVisibility) || VISIBILITY_OPTIONS[0]
-  const VisibilityIcon = visibilityObj.icon
-
-  const references = [
-    ...(linkedFeedPosts || []).map(p => ({ type: 'feed', id: p.id, text: p.body, author: p.author, to: `/feed/post/${p.id}` })),
-    ...(linkedPrayers || []).map(p => ({ type: 'prayer', id: p.id, text: p.title || p.description, author: p.author, to: `/prayer/${p.id}` })),
-    ...(linkedCreeds || []).map(c => ({ type: 'creed', id: c.id, text: c.body || c.creed?.title, author: c.creed?.author, to: c.creed?.user_id ? `/user/${c.creed.user_id}` : null })),
-  ]
-
-  return (
-    <div
-      className={`verse-action-bar ${inPanel ? 'absolute left-0 right-0' : 'fixed left-1/2 -translate-x-1/2 w-full max-w-md'} rounded-t-2xl px-4 pb-4 pt-1 z-50 flex flex-col`}
-      data-no-swipe-back
-      style={inPanel
-        ? { bottom: 0, maxHeight: '100%', backgroundColor: 'var(--color-bg)', borderTop: '1px solid var(--color-border)', boxShadow: '0 -4px 24px rgba(0,0,0,0.15)' }
-        : { bottom: 'calc(var(--bottom-nav-h, 0px) + var(--keyboard-inset, 0px))', backgroundColor: 'var(--color-bg)', borderTop: '1px solid var(--color-border)', boxShadow: '0 -4px 24px rgba(0,0,0,0.15)', paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', maxHeight: 'min(80vh, calc(100dvh - var(--bottom-nav-h, 0px) - var(--keyboard-inset, 0px) - 12px))' }}
-    >
-      {/* Griff: antippen oder nach oben ziehen = Notiz-Bereich öffnen, nach unten = einklappen */}
-      <button
-        type="button"
-        aria-label={expanded ? t('Einklappen') : t('Notiz hinzufügen…')}
-        onClick={() => setExpanded(v => !v)}
-        onTouchStart={e => { dragY.current = e.touches[0].clientY }}
-        onTouchEnd={e => {
-          if (dragY.current == null) return
-          const dy = e.changedTouches[0].clientY - dragY.current
-          dragY.current = null
-          if (dy < -24) { setExpanded(true); e.preventDefault() } else if (dy > 24) { setExpanded(false); e.preventDefault() }
-        }}
-        className="flex flex-col items-center w-full flex-shrink-0 py-2"
-        style={{ touchAction: 'none' }}
-      >
-        <span style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: 'var(--color-border)' }} />
-        {expanded ? <ChevronDown size={14} style={{ color: 'var(--color-text-tertiary)' }} /> : <ChevronUp size={14} style={{ color: 'var(--color-text-tertiary)' }} />}
-      </button>
-      <div className="flex items-center justify-between mb-3 flex-shrink-0">
-        <p className="font-semibold" style={{ color: 'var(--color-text)' }}>{referenceLabel}</p>
-        <div className="flex items-center gap-1">
-          {onShareToFeed && (
-            <button onClick={onShareToFeed} title={t('Als Beitrag teilen')}>
-              <Share2 size={17} style={{ color: 'var(--color-text-tertiary)' }} />
-            </button>
-          )}
-          <button onClick={onClose}><X size={18} style={{ color: 'var(--color-text-tertiary)' }} /></button>
-        </div>
-      </div>
-
-      <div className="overflow-y-auto">
-        <div className="flex items-center gap-2 mb-3 flex-wrap">
-          {(showMoreColors ? MORE_COLORS : PRIMARY_COLORS).map(name => {
-            const hex = HIGHLIGHT_COLORS[name]
-            const isActive = colorsEqual(existingHighlight?.color, name) || colorsEqual(existingHighlight?.color, hex)
-            return (
-              <button
-                key={name}
-                onClick={() => isActive ? onRemoveHighlight(existingHighlight.id) : onHighlight(name)}
-                className="w-9 h-9 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: hex, boxShadow: isActive ? '0 0 0 2px var(--color-accent)' : `0 0 0 1px var(--color-border)`, color: highlightTextColor(hex) }}
-              >
-                {isActive && <span style={{ fontSize: 12 }}>✓</span>}
-              </button>
-            )
-          })}
-          {showMoreColors ? (
-            <>
-              {(savedColors || []).map(hex => {
-                const isActive = colorsEqual(existingHighlight?.color, hex)
-                return (
-                  <button
-                    key={hex}
-                    onClick={() => isActive ? onRemoveHighlight(existingHighlight.id) : onHighlight(hex)}
-                    onContextMenu={e => { e.preventDefault(); onToggleSaveColor?.(hex) }}
-                    title={t('Gespeicherte Farbe (lang drücken: entfernen)')}
-                    className="w-9 h-9 rounded-full flex items-center justify-center"
-                    style={{ backgroundColor: hex, boxShadow: isActive ? '0 0 0 2px var(--color-accent)' : '0 0 0 1px var(--color-border)', color: highlightTextColor(hex) }}
-                  >
-                    {isActive && <span style={{ fontSize: 12 }}>✓</span>}
-                  </button>
-                )
-              })}
-              <CustomColorButton
-                value={null}
-                onPick={(hex) => onHighlight(hex)}
-                onCommit={(hex) => { if (!isColorSaved?.(hex)) onToggleSaveColor?.(hex) }}
-                onRemove={() => onRemoveHighlight(existingHighlight.id)}
-              />
-              <button
-                onClick={() => setShowMoreColors(false)}
-                className="w-9 h-9 rounded-full flex items-center justify-center ml-2"
-                style={{ backgroundColor: 'var(--color-bg-secondary)' }}
-                aria-label={t('Zurück')}
-              >
-                <X size={16} style={{ color: 'var(--color-text)' }} />
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => setShowMoreColors(true)}
-              className="w-9 h-9 rounded-full relative"
-              aria-label={t('Weitere Farben')}
-            >
-              {['#f09ae9', '#e8312a', '#8ef98b'].map((c, i) => (
-                <span key={c} className="absolute w-6 h-6 rounded-full" style={{ backgroundColor: c, left: 2 + i * 5, top: 6, border: '1px solid var(--color-bg)' }} />
-              ))}
-            </button>
-          )}
-          {showBookmark && (
-            <button
-              onClick={onBookmark}
-              className="w-8 h-8 rounded-full flex items-center justify-center ml-auto"
-              style={{ backgroundColor: 'var(--color-bg-secondary)' }}
-            >
-              <Bookmark size={16} style={{ color: bookmarked ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} fill={bookmarked ? 'var(--color-accent)' : 'none'} />
-            </button>
-          )}
-        </div>
-
-        {expanded && (<>
-        {notes.filter(n => n.isOwn).map(n => (
-          <BibleNoteCard key={n.id} note={n} onRemove={() => onRemoveNote(n.id)} />
-        ))}
-
-        {otherNotes.length > 0 && (
-          <div className="mb-3">
-            <button
-              onClick={() => setShowPublicNotes(v => !v)}
-              className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: 'var(--color-text-secondary)' }}
-            >
-              {showPublicNotes ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              {showPublicNotes ? t('Notizen ausblenden') : t('Öffentliche Notizen ansehen ({n})', { n: otherNotes.length })}
-            </button>
-            {showPublicNotes && (
-              <div className="mt-2">
-                {otherNotes.map(n => <BibleNoteCard key={n.id} note={n} />)}
-              </div>
-            )}
-          </div>
-        )}
-
-        {(referencesLoading || references.length > 0) && (
-          <div className="mb-3">
-            <button
-              onClick={() => setShowReferences(v => !v)}
-              className="flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: 'var(--color-text-secondary)' }}
-            >
-              {showReferences ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              {referencesLoading ? t('Lädt Erwähnungen…') : references.length === 1 ? t('1 Erwähnung anzeigen') : t('{n} Erwähnungen anzeigen', { n: references.length })}
-            </button>
-            {showReferences && (
-              <div className="mt-2 flex flex-col gap-1.5">
-                {references.map(r => (
-                  <button
-                    key={`${r.type}-${r.id}`}
-                    onClick={() => r.to && navigate(r.to)}
-                    className="flex items-start gap-2 p-2 rounded-lg text-left"
-                    style={{ backgroundColor: 'var(--color-bg-secondary)' }}
-                  >
-                    <span style={{ fontSize: 14, flexShrink: 0 }}>
-                      {r.type === 'feed' ? '📖' : r.type === 'prayer' ? '🙏' : '✝️'}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>
-                        {r.author?.full_name || r.author?.username || t('Jemand')}
-                      </p>
-                      {r.text && (
-                        <p className="text-xs truncate" style={{ color: 'var(--color-text-secondary)' }}>{r.text}</p>
-                      )}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex items-center gap-2 mb-2">
-          <StickyNote size={16} style={{ color: 'var(--color-text-tertiary)', flexShrink: 0 }} />
-          <textarea
-            value={noteDraft}
-            onChange={e => { setNoteDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px` }}
-            placeholder={t('Notiz hinzufügen…')}
-            rows={2}
-            className="flex-1 px-3 py-2 rounded-xl text-sm"
-            style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)', resize: 'none', lineHeight: 1.4 }}
-          />
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap mb-2">
-          {noteLinks.map((att, i) => (
-            <BibleReferenceChip key={i} attachment={att} variant="chip" openAsSheet onRemove={() => setNoteLinks(noteLinks.filter((_, j) => j !== i))} />
-          ))}
-          <button
-            onClick={onOpenLinkPicker}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium"
-            style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}
-          >
-            <Link2 size={13} /> {t('Bibelvers verknüpfen')}
-          </button>
-        </div>
-
-        {noteDraft.trim() && (
-          <div className="mb-2">
-            <button
-              onClick={() => setShowVisibilityPicker(v => !v)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-              style={{ backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}
-            >
-              <VisibilityIcon size={13} /> {t(visibilityObj.label)}
-              {showVisibilityPicker ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            </button>
-            {showVisibilityPicker && (
-              <div className="mt-2">
-                <VisibilityPicker
-                  value={noteVisibility}
-                  onChange={setNoteVisibility}
-                  communityId={noteCommunityId}
-                  onCommunityIdChange={setNoteCommunityId}
-                  siblingIds={noteSiblingIds}
-                  onSiblingIdsChange={setNoteSiblingIds}
-                  myCommunities={myCommunities}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        <button
-          onClick={onSaveNote}
-          disabled={!noteDraft.trim()}
-          className="w-full px-3 py-2 rounded-xl text-sm font-medium"
-          style={{ backgroundColor: noteDraft.trim() ? 'var(--color-accent)' : 'var(--color-bg-secondary)', color: noteDraft.trim() ? 'white' : 'var(--color-text-tertiary)' }}
-        >
-          {t('Notiz sichern')}
-        </button>
-        </>)}
-      </div>
-    </div>
-  )
-}
-
-// "…"-Button für frei wählbare Farben über den nativen Farbwähler (<input type="color">).
-function CustomColorButton({ value, onPick, onCommit, onRemove }) {
-  const { t } = useT()
-  const inputRef = useRef(null)
-  // Natives "change" feuert erst beim Schließen des Farbwählers → dann speichern
-  // (React-onChange entspricht "input" und käme bei jedem Ziehen).
-  useEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    const h = e => onCommit?.(e.target.value)
-    el.addEventListener('change', h)
-    return () => el.removeEventListener('change', h)
-  })
-  const isActive = !!value
-
-  return (
-    <button
-      type="button"
-      onContextMenu={e => { e.preventDefault(); if (isActive) onRemove?.() }}
-      className="w-9 h-9 rounded-full flex items-center justify-center relative overflow-hidden"
-      style={{
-        backgroundColor: isActive ? value : 'var(--color-bg-secondary)',
-        boxShadow: isActive ? '0 0 0 2px var(--color-accent)' : 'none',
-        color: isActive ? highlightTextColor(value) : undefined,
-      }}
-      title={t('Eigene Farbe')}
-    >
-      {isActive ? <span style={{ fontSize: 12 }}>✓</span> : <MoreHorizontal size={16} style={{ color: 'var(--color-text-tertiary)' }} />}
-      <input
-        ref={inputRef}
-        type="color"
-        value={value || '#fff94f'}
-        onInput={e => onPick(e.target.value)}
-        onChange={() => {}}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-        aria-label={t('Eigene Farbe wählen')}
-      />
-    </button>
-  )
-}
-
