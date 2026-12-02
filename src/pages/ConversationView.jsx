@@ -3,6 +3,7 @@ import { scrollContainerToBottom, scrollContainerToElement } from '../lib/scroll
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, Plus, SendHorizontal, X, Smile, CornerUpLeft, Forward, Copy, Pin, Trash2, PinOff, ChevronUp, Camera, Eye, Flag } from 'lucide-react'
 import ModerationSheet from '../components/common/ModerationSheet'
+const ActivityChatInfoSheet = lazy(() => import('../components/worldmap/ActivityChatInfoSheet'))
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useChat } from '../hooks/useChat'
@@ -1367,6 +1368,7 @@ export default function ConversationView({ embedded = false, conversationId: pro
   } = useChat(conversationId)
 
   const [convInfo, setConvInfo] = useState(null) // { type, name, otherUserId }
+  const [showActivityInfo, setShowActivityInfo] = useState(false)
   const [infoLoading, setInfoLoading] = useState(true)
   const [showPrayer, setShowPrayer] = useState(false)
   const [showVerse, setShowVerse] = useState(false)
@@ -1674,6 +1676,8 @@ export default function ConversationView({ embedded = false, conversationId: pro
                   navigate(`/user/${convInfo.otherUserId}`)
                 } else if (convInfo?.type === 'community' && convInfo?.communityId) {
                   navigate(`/community/${convInfo.communityId}`)
+                } else if (convInfo?.type === 'activity' && convInfo?.activityId) {
+                  setShowActivityInfo(true)
                 }
               }}
             >
@@ -1927,6 +1931,12 @@ export default function ConversationView({ embedded = false, conversationId: pro
           onClose={closeMenu}
           onAction={handleMenuAction}
         />
+      )}
+
+      {showActivityInfo && convInfo?.activityId && (
+        <Suspense fallback={null}>
+          <ActivityChatInfoSheet activityId={convInfo.activityId} onClose={() => setShowActivityInfo(false)} />
+        </Suspense>
       )}
 
       {reportMsg && (

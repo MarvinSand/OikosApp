@@ -456,7 +456,7 @@ export default function WorldMapView({ onNavigateToProfile }) {
   const { showToast } = useToast()
   const {
     visibleUsers, activities, gemeinden, myProfile,
-    loading, createActivity, joinActivity, joinActivityChat, leaveActivity, deleteActivity, updateActivity,
+    loading, createActivity, joinActivity, joinActivityChat, leaveActivity, deleteActivity, updateActivity, setActivityAdmin,
     updateLocationVisibility, updateLocationSettings, reload: reloadWorldMap,
   } = useWorldMap()
 
@@ -976,6 +976,11 @@ export default function WorldMapView({ onNavigateToProfile }) {
           onJoinChat={joinActivityChat}
           onLeave={leaveActivity}
           onDelete={(id) => { deleteActivity(id); setSelectedActivity(null) }}
+          onSetAdmin={async (id, uid, on) => {
+            const { error } = await setActivityAdmin(id, uid, on)
+            if (error) { showToast(t('Änderung fehlgeschlagen'), 'error'); return }
+            setSelectedActivity(prev => prev ? { ...prev, participants: (prev.participants || []).map(p => p.user_id === uid ? { ...p, is_admin: on } : p) } : prev)
+          }}
           onEdit={async (id, updates) => {
             const { error } = await updateActivity(id, updates)
             if (error) { showToast(t('Änderung fehlgeschlagen'), 'error'); return false }

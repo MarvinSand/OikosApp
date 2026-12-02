@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { X, Calendar, Clock, MapPin, Users, Trash2, Pencil, MessageCircle, ChevronRight, Check, Repeat, Megaphone } from 'lucide-react'
+import { Shield, X, Calendar, Clock, MapPin, Users, Trash2, Pencil, MessageCircle, ChevronRight, Check, Repeat, Megaphone } from 'lucide-react'
 import { useIsAppAdmin } from '../../hooks/useIsAppAdmin'
 import { openHighlightComposer } from '../../lib/highlightComposer'
 import { useToast } from '../../context/ToastContext'
@@ -81,7 +81,7 @@ function ParticipantAvatar({ profile, size = 32 }) {
   )
 }
 
-function ParticipantsListSheet({ participants, onClose }) {
+function ParticipantsListSheet({ participants, onClose, canManage, onSetAdmin, authorId }) {
   const { t } = useT()
   return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 10001 }}>
@@ -112,12 +112,27 @@ function ParticipantsListSheet({ participants, onClose }) {
           return (
             <div key={p.user_id || i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < participants.length - 1 ? `1px solid ${C.bgSec}` : 'none' }}>
               <ParticipantAvatar profile={profile} size={40} />
-              <div>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 14, fontWeight: 600, color: C.text, margin: 0 }}>{name}</p>
                 {profile.username && (
                   <p style={{ fontSize: 12, color: C.textTer, margin: '2px 0 0' }}>@{profile.username}</p>
                 )}
               </div>
+              {p.is_admin && !canManage && (
+                <span style={{ fontSize: 11, fontWeight: 700, color: C.accentDark, background: C.accentLight, borderRadius: 8, padding: '3px 8px' }}>{t('Admin')}</span>
+              )}
+              {canManage && p.user_id !== authorId && (
+                <button
+                  onClick={() => onSetAdmin(p.user_id, !p.is_admin)}
+                  style={{
+                    border: 'none', cursor: 'pointer', borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', gap: 5,
+                    background: p.is_admin ? C.accent : C.accentLight, color: p.is_admin ? '#fff' : C.accentDark,
+                  }}
+                >
+                  <Shield size={13} />{p.is_admin ? t('Admin') : t('Zum Admin machen')}
+                </button>
+              )}
             </div>
           )
         })}
@@ -127,7 +142,7 @@ function ParticipantsListSheet({ participants, onClose }) {
   )
 }
 
-export default function ActivitySheet({ activity, currentUserId, onClose, onJoin, onJoinChat, onLeave, onDelete, onEdit }) {
+export default function ActivitySheet({ activity, currentUserId, onClose, onJoin, onJoinChat, onLeave, onDelete, onEdit, onSetAdmin }) {
   const { t } = useT()
   const navigate = useNavigate()
   const { showToast } = useToast()
@@ -140,6 +155,8 @@ export default function ActivitySheet({ activity, currentUserId, onClose, onJoin
   const participants = activity.participants || []
   const isJoined = participants.some(p => p.user_id === currentUserId)
   const isOwner = activity.author_id === currentUserId
+  const isAdmin = participants.some(p => p.user_id === currentUserId && p.is_admin)
+  const canEdit = isOwner || isAdmin
   const isFull = activity.max_participants > 0 && participants.length >= activity.max_participants
 
   const previewParticipants = participants.slice(0, 3)
@@ -247,7 +264,7 @@ export default function ActivitySheet({ activity, currentUserId, onClose, onJoin
                   <Megaphone size={18} />
                 </button>
               )}
-              {isOwner && onEdit && (
+              {canEdit && onEdit && (
                 <button onClick={() => setEditing(true)} aria-label={t('Event bearbeiten')} style={{ border: 'none', background: 'none', cursor: 'pointer', color: C.accentDark, padding: 6, display: 'flex', borderRadius: 8 }}>
                   <Pencil size={18} />
                 </button>
@@ -400,6 +417,9 @@ export default function ActivitySheet({ activity, currentUserId, onClose, onJoin
       {showParticipants && (
         <ParticipantsListSheet
           participants={participants}
+          authorId={activity.author_id}
+          canManage={isOwner && !!onSetAdmin}
+          onSetAdmin={(uid, on) => onSetAdmin(activity.id, uid, on)}
           onClose={() => setShowParticipants(false)}
         />
       )}
