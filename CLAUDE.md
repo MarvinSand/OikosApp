@@ -382,3 +382,8 @@ useEffect(() => {
 **Wichtig:** `visibility` hatte einen Check-Constraint auf `('public','siblings','communities','private')`, das Frontend schrieb aber seit jeher `'community'` (Singular). Jedes Community-Gebet scheiterte still am Constraint. Seit `phase57_community_prayers.sql` ist `'community'` der gültige Wert.
 
 **Merksatz:** Zustand, den mehrere Nutzer sehen sollen (Gebets-Zähler, Kommentare), gehört **nie** in den localStorage.
+
+## YouVersion-Rückkehr in die App & Update-Hinweis (Dez. 2026, phase121)
+
+- **Rückkehr:** Der „aus der App“-Merker (Brückenseite → Callback) liegt jetzt in localStorage **und** in einem Cookie auf der Hauptdomain (`markYouVersionFromApp`/`consumeYouVersionFromApp`), weil localStorage pro Origin gilt (Wechsel apex ↔ www/andere Domain verlor ihn → Anmeldung im Browser). Fehlt der Merker auf einem Handy-Browser, fragt `YouVersionCallback` („In der Oikos-App öffnen“ / „Im Browser weitermachen“). Wirkt auch für bereits installierte Apps (Web-Code). Ursache-Verdacht: GitHub-Variable `VITE_PUBLIC_APP_URL` im iOS-Workflow prüfen (muss leer/`https://app.oikosconnect.net` sein).
+- **Update-Hinweis:** Tabelle `app_update_config` (pro `ios`/`android`: `latest_version`, `min_version`, `message_de/en`, `store_url`), Komponente `AppUpdatePrompt` (in `GlobalHosts`) vergleicht mit `App.getInfo().version`. Bei jedem Release `latest_version` + Text per SQL anheben. Greift erst in Builds ab der Version mit diesem Code; ältere Apps haben keinen Mechanismus (Notlösung: Aktuelles-„Update“-Karte). **phase121 noch nicht live** (MCP-Freigabe ausstehend).
