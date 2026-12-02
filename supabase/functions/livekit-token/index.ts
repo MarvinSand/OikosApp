@@ -37,12 +37,15 @@ Deno.serve(async (req) => {
   if (typeof roomId !== 'string' || !/^[0-9a-f-]{36}$/i.test(roomId)) return json({ error: 'bad_room' }, 400)
 
   const db = serviceClient()
-  const { data: room } = await db.from('call_rooms').select('id, community_id, name, kind').eq('id', roomId).maybeSingle()
+  const { data: room } = await db.from('call_rooms').select('id, community_id, name, kind, visibility').eq('id', roomId).maybeSingle()
   if (!room) return json({ error: 'room_not_found' }, 404)
 
-  const { data: member } = await db.from('community_members').select('user_id')
-    .eq('community_id', room.community_id).eq('user_id', userId).maybeSingle()
-  if (!member) return json({ error: 'not_member' }, 403)
+  if (room.visibility !== 'public') {
+    if (!room.community_id) return json({ error: 'not_member' }, 403)
+    const { data: member } = await db.from('community_members').select('user_id')
+      .eq('community_id', room.community_id).eq('user_id', userId).maybeSingle()
+    if (!member) return json({ error: 'not_member' }, 403)
+  }
 
   const { data: profile } = await db.from('profiles').select('full_name, username, avatar_url').eq('id', userId).maybeSingle()
   const name = profile?.full_name || profile?.username || 'Oikos'

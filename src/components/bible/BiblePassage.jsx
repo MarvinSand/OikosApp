@@ -1,7 +1,7 @@
 import { usePassageText, DEFAULT_BIBLE_ID } from '../../hooks/useBible'
 import { useT } from '../../i18n'
 
-// Eingebettete Bibelstelle für Bible Studies im Jüngerschaftsbereich, z. B.:
+// Eingebettete Bibelstelle für Bibelstudien im Jüngerschaftsbereich, z. B.:
 //   <BiblePassage book="JHN" chapter={3} verseStart={16} verseEnd={16} referenceLabel="Joh 3,16" />
 // Der Text kommt als HTML von YouVersion (GET /v1/bibles/{id}/passages/{ref})
 // - dangerouslySetInnerHTML ist hier unbedenklich, da der Inhalt aus unserer

@@ -791,7 +791,7 @@ function CustomColorButton({ value, onPick, onCommit, onRemove }) {
   )
 }
 
-// Bibel-Tab: Reader + „Bible Studies“ (Räume mit Terminen, Leitung, Raumchat).
+// Bibel-Tab: Reader + „Bibelstudien“ (Räume mit Terminen, Leitung, Raumchat).
 // Der Reader bleibt beim Umschalten gemountet (Position/Marker bleiben erhalten).
 export default function BibleView() {
   const { t } = useT()
@@ -804,7 +804,7 @@ export default function BibleView() {
     <div className="min-h-screen" style={{ backgroundColor: 'var(--color-bg)' }}>
       <div className="sticky top-0 z-30 px-4 py-2" style={{ backgroundColor: 'var(--color-bg)', height: 56 }}>
         <SegmentedTabs
-          tabs={[{ key: 'bible', label: t('Bibel') }, { key: 'studies', label: t('Bible Studies') }]}
+          tabs={[{ key: 'bible', label: t('Bibel') }, { key: 'studies', label: t('Bibelstudium') }]}
           active={tab} onSelect={setTab}
         />
       </div>

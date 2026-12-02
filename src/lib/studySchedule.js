@@ -1,5 +1,7 @@
-// Wöchentlicher Termin einer Bible Study: Wochentag (0=So … 6=Sa) + "HH:MM"
-// in der Zeitzone des Erstellers → nächster Zeitpunkt als Date.
+import { nextOccurrenceRange } from './recurrence'
+
+// Termine eines Bibelstudiums nutzen dieselbe Logik wie Karten-Events (lib/recurrence.js).
+// Ältere Studien mit festem Wochentag (schedule_weekday/-time) werden als Fallback weiter berechnet.
 
 function tzOffset(ts, tz) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
@@ -17,8 +19,7 @@ function localParts(ts, tz) {
   return { y: +p.year, m: +p.month, d: +p.day }
 }
 
-// Läuft ein Termin gerade (bis 2 h nach Beginn), zählt er noch als „nächster“.
-export function nextStudyDate({ schedule_weekday: wd, schedule_time: time, schedule_tz: tz }, from = new Date()) {
+function legacyNext({ schedule_weekday: wd, schedule_time: time, schedule_tz: tz }, from) {
   if (wd == null || !time) return null
   const zone = tz || 'Europe/Berlin'
   const [h, min] = time.split(':').map(Number)
@@ -29,16 +30,30 @@ export function nextStudyDate({ schedule_weekday: wd, schedule_time: time, sched
     const guess = Date.UTC(y, m - 1, d, h, min)
     let at = guess - tzOffset(guess, zone)
     at = guess - tzOffset(at, zone)
-    if (at >= limit) return new Date(at)
+    if (at >= limit) return { start: new Date(at), end: new Date(at + 90 * 60000) }
   }
   return null
 }
 
+// Nächster (oder laufender) Termin { start, end } oder null (kein Termin / beendet).
+export function nextStudyRange(room, now = new Date()) {
+  if (!room.starts_at) return legacyNext(room, now)
+  const r = nextOccurrenceRange(room, now)
+  if (!r) return null
+  const end = r.end || new Date(r.start.getTime() + 2 * 3600 * 1000)
+  if (end < now) return null // einmaliger Termin liegt in der Vergangenheit
+  return { start: r.start, end }
+}
+
+export function nextStudyDate(room, now = new Date()) {
+  return nextStudyRange(room, now)?.start || null
+}
+
+// Live: 15 Minuten vor Beginn bis Ende des Termins
 export function isStudyLive(room, now = new Date()) {
-  const next = nextStudyDate(room, now)
-  if (!next) return false
-  const diff = next.getTime() - now.getTime()
-  return diff <= 15 * 60 * 1000 && diff >= -2 * 3600 * 1000
+  const r = nextStudyRange(room, now)
+  if (!r) return false
+  return r.start.getTime() - now.getTime() <= 15 * 60 * 1000 && now <= r.end
 }
 
 export function formatStudyDate(date, lang = 'de') {
@@ -46,5 +61,3 @@ export function formatStudyDate(date, lang = 'de') {
     weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   }).format(date)
 }
-
-export const WEEKDAYS_DE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag']

@@ -5,7 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../context/ToastContext'
 import { useT } from '../../i18n'
 
-// Leiste im Bibel-Reader, solange man in einer Bible Study ist: Folgen an/aus,
+// Leiste im Bibel-Reader, solange man in einer Bibelstudium ist: Folgen an/aus,
 // zurück zum Raum, und für die Leitung „Diese Stelle teilen“.
 export default function StudyBanner({ book, chapter, bibleId }) {
   const s = useCallSession()
