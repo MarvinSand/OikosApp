@@ -127,7 +127,6 @@ export async function joinCall(roomId) {
     await r.connect(tok.url, tok.token)
     if (token !== joinToken) { r.disconnect(); return }
     await r.localParticipant.setMicrophoneEnabled(true).catch(() => {})
-    if (meta.kind !== 'audio') await r.localParticipant.setCameraEnabled(true).catch(() => {})
     // Spät Beigetretene sehen die aktuelle Stelle (ohne automatisches Springen, seq 0).
     const live = row?.live_passage
     emit({ status: 'connected', passage: live?.book ? { ...live, seq: 0 } : null })
