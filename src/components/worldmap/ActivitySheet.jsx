@@ -10,6 +10,7 @@ import { useT, getLang } from '../../i18n'
 const locale = () => (getLang() === 'en' ? 'en-US' : 'de-DE')
 import CustomDatesEditor, { datesToIso, hasInvalidSlot } from './CustomDatesEditor'
 import EventImagesEditor from './EventImagesEditor'
+import EventImageGallery from './EventImageGallery'
 import EventAvatarPicker from './EventAvatarPicker'
 import DescriptionField from './DescriptionField'
 import LinkifiedText from '../common/LinkifiedText'
@@ -269,26 +270,7 @@ export default function ActivitySheet({ activity, currentUserId, onClose, onJoin
             </p>
           )}
           {Array.isArray(activity.image_urls) && activity.image_urls.length > 0 && (
-            <div style={{
-              display: 'grid', gap: 8, margin: '0 0 14px',
-              gridTemplateColumns: activity.image_urls.length === 1 ? '1fr' : 'repeat(2, 1fr)',
-            }}>
-              {activity.image_urls.map(url => (
-                <a key={url} href={url} target="_blank" rel="noopener noreferrer" style={{ display: 'block' }}>
-                  <img
-                    src={url}
-                    alt=""
-                    loading="lazy"
-                    style={{
-                      width: '100%', borderRadius: 12, display: 'block', background: C.bgSec,
-                      aspectRatio: activity.image_urls.length === 1 ? 'auto' : '1 / 1',
-                      maxHeight: activity.image_urls.length === 1 ? 320 : undefined,
-                      objectFit: activity.image_urls.length === 1 ? 'contain' : 'cover',
-                    }}
-                  />
-                </a>
-              ))}
-            </div>
+            <EventImageGallery urls={activity.image_urls} C={C} />
           )}
 
           {/* Meta */}

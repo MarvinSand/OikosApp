@@ -616,6 +616,8 @@ export default {
   "Einfügen": "Insert",
   "Bild konnte nicht hochgeladen werden": "Image could not be uploaded",
   "Bild entfernen": "Remove image",
+  "Nach vorn": "Move earlier",
+  "Nach hinten": "Move later",
   "Bild": "Image",
   "{n} Termine": "{n} dates",
   "Weiterer Termin": "Another date",
