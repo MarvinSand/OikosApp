@@ -183,17 +183,25 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
   // Leitung teilt Verse live: Zuschauer (mit „Folgen“) sehen die ausgewählten Verse + Kapitel der Leitung.
   const [synced, setSynced] = useState(null) // { book, chapter, set } | null
   const sv = call.syncedView
-  const lastViewKeyRef = useRef('') // zuletzt gesendete/empfangene Live-Auswahl (verhindert Hin-und-her)
+  const sharedRef = useRef({ book: null, chapter: null, set: new Set() }) // zuletzt gesendeter/empfangener gemeinsamer Stand
   useEffect(() => {
     if (!sv) return
-    // Leitung mit eigenem „Live“: Auswahl der anderen Leitung wird zur gemeinsamen echten Auswahl.
-    if (isLeader && call.verseSync) {
+    // Leitung: gemeinsame Auswahl – Änderungen (hinzu/weg) der anderen Leitung werden eingemischt,
+    // eigene Auswahl bleibt erhalten, bis eine Leitung den Vers wegwählt.
+    if (isLeader) {
       if (sv.off) return
-      const key = `${sv.book}:${sv.chapter}:${[...sv.verses].sort((a, b) => a - b).join(',')}`
-      if (key === lastViewKeyRef.current) return
-      lastViewKeyRef.current = key
-      if (sv.book !== book || sv.chapter !== chapter) { userNavigatedRef.current = true; setBook(sv.book); setChapter(sv.chapter) }
-      setSelectedVerses(new Set(sv.verses))
+      const sameChapter = sv.book === book && sv.chapter === chapter
+      let next
+      if (sameChapter) {
+        next = new Set(selectedVerses)
+        sv.added.forEach(v => next.add(v)); sv.removed.forEach(v => next.delete(v))
+      } else {
+        userNavigatedRef.current = true
+        setBook(sv.book); setChapter(sv.chapter)
+        next = new Set(sv.verses)
+      }
+      sharedRef.current = { book: sv.book, chapter: sv.chapter, set: new Set(next) }
+      setSelectedVerses(next)
       return
     }
     if (sv.off) { setSynced(null); return }
@@ -286,10 +294,17 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
   // Leitung mit aktivem „Live teilen“: Kapitel + ausgewählte Verse an alle senden.
   useEffect(() => {
     if (!isLeader || !call.verseSync) return
-    const verses = [...selectedVerses].sort((a, b) => a - b)
-    const key = `${book}:${chapter}:${verses.join(',')}`
-    if (key === lastViewKeyRef.current) return
-    const id = setTimeout(() => { lastViewKeyRef.current = key; publishStudyView({ book, chapter, verses }) }, 150)
+    const sh = sharedRef.current
+    const same = sh.book === book && sh.chapter === chapter
+    const base = same ? sh.set : new Set()
+    const added = [...selectedVerses].filter(v => !base.has(v))
+    const removed = [...base].filter(v => !selectedVerses.has(v))
+    if (same && !added.length && !removed.length) return
+    const id = setTimeout(() => {
+      const verses = [...selectedVerses].sort((x, y) => x - y)
+      sharedRef.current = { book, chapter, set: new Set(selectedVerses) }
+      publishStudyView({ book, chapter, verses, added, removed })
+    }, 150)
     return () => clearTimeout(id)
   }, [isLeader, call.verseSync, book, chapter, selectedVerses])
 
