@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useT } from '../../i18n'
 import { getMainRoom, joinBreakout, leaveBreakout, startBreakouts, assignBreakouts, endBreakouts } from '../../lib/callSession'
 
+export const GROUP_COLORS = ['#5BC0F8', '#4CD07D', '#F5C542', '#F58FA8', '#B38CF5', '#F59A5B', '#5BE0D0', '#E0E05B', '#9AA7F5']
 const num = id => Number(String(id).slice(1))
 
 // Gruppenräume (Breakouts): Leitung verteilt zufällig oder manuell, Mitglieder wechseln automatisch.
@@ -67,7 +68,7 @@ export default function BreakoutPanel({ breakout, myGroup, onClose }) {
       {breakout && (
         <>
           {breakout.groups.map(g => (
-            <div key={g.id} style={{ padding: '6px 0', borderTop: '1px solid #26323f' }}>
+            <div key={g.id} style={{ padding: '10px 12px', marginBottom: 8, borderRadius: 14, background: '#26323f', borderLeft: `4px solid ${GROUP_COLORS[(num(g.id) - 1) % GROUP_COLORS.length]}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <b style={{ flex: 1, fontSize: 14 }}>{t('Gruppe')} {num(g.id)}</b>
                 {myGroup === g.id

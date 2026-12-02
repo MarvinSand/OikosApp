@@ -12,7 +12,7 @@ import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
 import StudyLeaderControls from '../components/bible/StudyLeaderControls'
 import ResizeHandle from '../components/common/ResizeHandle'
-import BreakoutPanel from '../components/community/BreakoutPanel'
+import BreakoutPanel, { GROUP_COLORS } from '../components/community/BreakoutPanel'
 import StudyPassagePanel from '../components/bible/StudyPassagePanel'
 
 // Max. gleichzeitig abonnierte Videos (Rest: nur Audio + Namenskachel).
@@ -226,13 +226,16 @@ export default function CallRoom() {
       )}
 
       {connected && s.breakout && !s.myGroup && (
-        <div style={{ flexShrink: 0, maxHeight: 110, overflowY: 'auto', padding: '6px 16px', background: '#16212c', borderTop: '1px solid #26323f', fontSize: 12 }}>
-          {s.breakout.groups.filter(g => g.members.length > 0).map(g => (
-            <div key={g.id} style={{ padding: '2px 0' }}>
-              <b>{t('Gruppe')} {Number(g.id.slice(1))}:</b>{' '}
-              <span style={{ opacity: .8 }}>{g.members.map(id => allParticipants.find(p => p.identity === id)?.name || '…').join(', ')}</span>
-            </div>
-          ))}
+        <div style={{ flexShrink: 0, display: 'flex', gap: 8, overflowX: 'auto', padding: '8px 16px', background: '#16212c', borderTop: '1px solid #26323f' }}>
+          {s.breakout.groups.filter(g => g.members.length > 0).map(g => {
+            const c = GROUP_COLORS[(Number(g.id.slice(1)) - 1) % GROUP_COLORS.length]
+            return (
+              <div key={g.id} style={{ flexShrink: 0, fontSize: 12, padding: '5px 11px', borderRadius: 999, background: '#26323f', borderLeft: `3px solid ${c}`, color: '#fff', whiteSpace: 'nowrap' }}>
+                <b style={{ color: c }}>{t('Gruppe')} {Number(g.id.slice(1))}:</b>{' '}
+                {g.members.map(id => allParticipants.find(p => p.identity === id)?.name || '…').join(', ')}
+              </div>
+            )
+          })}
         </div>
       )}
       {s.myGroup && (
