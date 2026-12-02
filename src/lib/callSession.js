@@ -12,13 +12,16 @@ const initial = {
   meta: null, // { name, kind, isStudy, leaderId, leaderIds, communityId }
   passage: null, // { bibleId, book, chapter, verseStart?, verseEnd?, seq, own? }
   follow: true,
+  breakout: null, // { groups: [{ id, members[] }] } solange Gruppenräume laufen
+  myGroup: null, // Gruppen-ID, in der ich gerade bin (null = Hauptraum)
   verseSync: false, // Leitung: ausgewählte Verse für alle mitsenden
   syncedView: null, // { book, chapter, verses[], off?, seq } von der Leitung
   error: '',
   rev: 0,
 }
 let state = initial
-let room = null
+let room = null // Hauptraum (Daten/Signalisierung bleiben immer hier)
+let subRoom = null // Gruppenraum (eigener LiveKit-Raum), solange ich in einer Gruppe bin
 let joinToken = 0
 let passageSeq = 0
 let viewSeq = 0
@@ -31,7 +34,9 @@ function emit(patch = {}) {
 }
 const subscribe = f => { subs.add(f); return () => subs.delete(f) }
 export const useCallSession = () => useSyncExternalStore(subscribe, () => state)
-export const getCallRoom = () => room
+// Aktiver Raum für Kacheln/Mikro/Kamera: Gruppenraum, sonst Hauptraum.
+export const getCallRoom = () => subRoom || room
+export const getMainRoom = () => room
 
 // Haupt-Leiter oder weiterer Leiter
 const nums = a => (Array.isArray(a) ? a : []).map(Number).filter(Number.isFinite)
@@ -40,9 +45,61 @@ export function isStudyLeader(meta, userId) {
   return !!meta?.isStudy && !!userId && (meta.leaderId === userId || (meta.leaderIds || []).includes(userId))
 }
 
-function dropAudio() {
-  audioEls.forEach(el => { el.remove() })
-  audioEls.clear()
+export function isRoomHost(meta, userId) {
+  return !!userId && (isStudyLeader(meta, userId) || meta?.hostId === userId)
+}
+
+function dropAudio(tag) {
+  audioEls.forEach((el, k) => { if (!tag || k.startsWith(`${tag}:`)) { el.remove(); audioEls.delete(k) } })
+}
+
+function attachMainAudio() {
+  if (!room) return
+  for (const p of room.remoteParticipants.values()) {
+    for (const pub of p.audioTrackPublications.values()) {
+      const key = `main:${p.identity}:${pub.trackSid}`
+      if (!pub.track || audioEls.has(key)) continue
+      const el = pub.track.attach()
+      el.style.display = 'none'
+      document.body.appendChild(el)
+      audioEls.set(key, el)
+    }
+  }
+}
+
+function roomOptions(VideoPresets) {
+  return {
+    adaptiveStream: true,
+    dynacast: true,
+    videoCaptureDefaults: { resolution: VideoPresets.h360.resolution, facingMode: 'user' },
+    publishDefaults: { simulcast: true, videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360] },
+  }
+}
+
+// Gemeinsame Ereignisse (Kacheln neu zeichnen, Audio abspielen) für Haupt- und Gruppenraum.
+function wireMedia(r, RoomEvent, tag) {
+  const touch = () => emit()
+  ;[RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackMuted,
+    RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished,
+    RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
+  ].forEach(e => r.on(e, touch))
+  r.on(RoomEvent.TrackSubscribed, (track, pub, p) => {
+    // Im Gruppenraum bleibt der Hauptraum stumm.
+    if (track.kind === 'audio' && !(tag === 'main' && state.myGroup)) {
+      const el = track.attach()
+      el.style.display = 'none'
+      document.body.appendChild(el)
+      audioEls.set(`${tag}:${p.identity}:${pub.trackSid}`, el)
+    }
+    emit()
+  })
+  r.on(RoomEvent.TrackUnsubscribed, (track, pub, p) => {
+    if (track.kind === 'audio') {
+      track.detach().forEach(el => el.remove())
+      audioEls.delete(`${tag}:${p.identity}:${pub.trackSid}`)
+    }
+    emit()
+  })
 }
 
 export async function joinCall(roomId) {
@@ -53,7 +110,7 @@ export async function joinCall(roomId) {
   try {
     const [rowRes, tokRes] = await Promise.all([
       supabase.from('call_rooms')
-        .select('id, name, kind, is_study, leader_id, leader_ids, live_passage, community_id').eq('id', roomId).maybeSingle(),
+        .select('id, name, kind, is_study, leader_id, leader_ids, live_passage, community_id, created_by').eq('id', roomId).maybeSingle(),
       supabase.functions.invoke('livekit-token', { body: { roomId } }),
     ])
     const tok = tokRes.data
@@ -62,40 +119,37 @@ export async function joinCall(roomId) {
     const row = rowRes.data
     const meta = {
       name: row?.name || tok.roomName || '', kind: row?.kind || tok.kind || 'video',
-      isStudy: !!row?.is_study, leaderId: row?.leader_id || null, leaderIds: row?.leader_ids || [], communityId: row?.community_id || null,
+      isStudy: !!row?.is_study, leaderId: row?.leader_id || null, leaderIds: row?.leader_ids || [], communityId: row?.community_id || null, hostId: row?.created_by || null,
     }
 
     // livekit-client erst beim Beitreten laden (nicht im Start-Bundle)
     const { Room, RoomEvent, VideoPresets } = await import('livekit-client')
     if (token !== joinToken) return
-    const r = new Room({
-      adaptiveStream: true,
-      dynacast: true,
-      videoCaptureDefaults: { resolution: VideoPresets.h360.resolution, facingMode: 'user' },
-      publishDefaults: { simulcast: true, videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360] },
-    })
-    const touch = () => emit()
-    ;[RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackMuted,
-      RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished,
-      RoomEvent.ActiveSpeakersChanged, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
-    ].forEach(e => r.on(e, touch))
-    r.on(RoomEvent.TrackSubscribed, (track, pub, p) => {
-      if (track.kind === 'audio') {
-        const el = track.attach()
-        el.style.display = 'none'
-        document.body.appendChild(el)
-        audioEls.set(`${p.identity}:${pub.trackSid}`, el)
+    const r = new Room(roomOptions(VideoPresets))
+    wireMedia(r, RoomEvent, 'main')
+    // Host: Spät/neu Verbundene, die zuvor einer Gruppe zugeteilt waren, wieder zuweisen.
+    r.on(RoomEvent.ParticipantConnected, p => {
+      if (state.breakout && isRoomHost(state.meta, r.localParticipant.identity)) {
+        r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ groups: state.breakout.groups })), { reliable: true, topic: 'breakout-assign', destinationIdentities: [p.identity] }).catch(() => {})
       }
-      emit()
-    })
-    r.on(RoomEvent.TrackUnsubscribed, (track, pub, p) => {
-      if (track.kind === 'audio') {
-        track.detach().forEach(el => el.remove())
-        audioEls.delete(`${p.identity}:${pub.trackSid}`)
-      }
-      emit()
     })
     r.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+      if (topic?.startsWith('breakout-')) {
+        if (!isRoomHost(state.meta, participant?.identity)) return
+        try {
+          const p = JSON.parse(new TextDecoder().decode(payload))
+          if (topic === 'breakout-assign' && Array.isArray(p?.groups)) {
+            const groups = p.groups.filter(g => /^b[1-9]$/.test(g?.id)).map(g => ({ id: g.id, members: (g.members || []).filter(x => typeof x === 'string') }))
+            emit({ breakout: { groups } })
+            const mine = groups.find(g => g.members.includes(r.localParticipant.identity))
+            if (mine) { if (state.myGroup !== mine.id) joinBreakout(mine.id) } else if (subRoom) leaveBreakout()
+          } else if (topic === 'breakout-end') {
+            emit({ breakout: null })
+            if (subRoom) leaveBreakout()
+          }
+        } catch { /* ignorieren */ }
+        return
+      }
       if (!topic?.startsWith('study-')) return
       // Nur Nachrichten der Leitung (Haupt-Leiter oder ernannte Leiter) übernehmen.
       if (!isStudyLeader(state.meta, participant?.identity)) return
@@ -118,6 +172,7 @@ export async function joinCall(roomId) {
     r.on(RoomEvent.Disconnected, () => {
       if (room !== r) return
       room = null
+      if (subRoom) { subRoom.removeAllListeners(); subRoom.disconnect(); subRoom = null }
       dropAudio()
       emit({ ...initial, rev: state.rev })
     })
@@ -141,8 +196,11 @@ export async function joinCall(roomId) {
 export async function leaveCall() {
   joinToken++
   const r = room
+  const sr = subRoom
   room = null
+  subRoom = null
   dropAudio()
+  if (sr) { sr.removeAllListeners(); await sr.disconnect().catch(() => {}) }
   if (r) { r.removeAllListeners(); await r.disconnect().catch(() => {}) }
   emit({ ...initial, rev: state.rev })
 }
@@ -150,13 +208,15 @@ export async function leaveCall() {
 export const setFollow = follow => emit({ follow })
 
 export async function toggleMic() {
-  if (!room) return
-  await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled).catch(() => {})
+  const ar = subRoom || room
+  if (!ar) return
+  await ar.localParticipant.setMicrophoneEnabled(!ar.localParticipant.isMicrophoneEnabled).catch(() => {})
   emit()
 }
 export async function toggleCam() {
-  if (!room) return
-  await room.localParticipant.setCameraEnabled(!room.localParticipant.isCameraEnabled).catch(() => {})
+  const ar = subRoom || room
+  if (!ar) return
+  await ar.localParticipant.setCameraEnabled(!ar.localParticipant.isCameraEnabled).catch(() => {})
   emit()
 }
 
@@ -192,5 +252,71 @@ export async function setStudyLeaders(leaderIds) {
   if (error) return false
   emit({ meta: { ...state.meta, leaderIds: ids } })
   sendStudyData('study-leaders', { leaderIds: ids })
+  return true
+}
+
+// ── Gruppenräume (Breakouts) ─────────────────────────────────────────────
+// Jeder Gruppenraum ist ein eigener LiveKit-Raum `<roomId>~b<n>`. Der Hauptraum
+// bleibt verbunden (nur Daten, stumm) – darüber ruft der Host alle wieder zurück.
+
+export async function joinBreakout(groupId) {
+  if (!room || !state.roomId || !/^b[1-9]$/.test(groupId)) return false
+  if (subRoom) await leaveBreakout(false)
+  const roomId = state.roomId
+  emit({ myGroup: groupId })
+  dropAudio('main')
+  try {
+    const { data: tok, error } = await supabase.functions.invoke('livekit-token', { body: { roomId, breakout: groupId } })
+    if (error || !tok?.token) throw new Error(tok?.error || error?.message || 'token')
+    const { Room, RoomEvent, VideoPresets } = await import('livekit-client')
+    if (state.roomId !== roomId || state.myGroup !== groupId) return false
+    const r = new Room(roomOptions(VideoPresets))
+    wireMedia(r, RoomEvent, 'sub')
+    r.on(RoomEvent.Disconnected, () => { if (subRoom === r) { subRoom = null; leaveBreakout(false) } })
+    subRoom = r
+    await room.localParticipant.setMicrophoneEnabled(false).catch(() => {})
+    await room.localParticipant.setCameraEnabled(false).catch(() => {})
+    await r.connect(tok.url, tok.token)
+    await r.localParticipant.setMicrophoneEnabled(true).catch(() => {})
+    emit()
+    return true
+  } catch {
+    await leaveBreakout()
+    return false
+  }
+}
+
+export async function leaveBreakout(restore = true) {
+  const sr = subRoom
+  subRoom = null
+  dropAudio('sub')
+  if (sr) { sr.removeAllListeners(); await sr.disconnect().catch(() => {}) }
+  emit({ myGroup: null })
+  if (restore && room) {
+    attachMainAudio()
+    await room.localParticipant.setMicrophoneEnabled(true).catch(() => {})
+  }
+  emit()
+}
+
+// Host: Teilnehmer (ohne Leitung/Host) zufällig auf `count` Gruppen verteilen und allen mitteilen.
+export async function startBreakouts(count) {
+  if (!room || !isRoomHost(state.meta, room.localParticipant.identity)) return false
+  const n = Math.min(9, Math.max(2, Math.floor(count)))
+  const ids = [...room.remoteParticipants.values()].map(p => p.identity).filter(id => !isRoomHost(state.meta, id))
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]] }
+  const groups = Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, members: [] }))
+  ids.forEach((id, i) => groups[i % n].members.push(id))
+  emit({ breakout: { groups } })
+  await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ groups })), { reliable: true, topic: 'breakout-assign' }).catch(() => {})
+  return true
+}
+
+// Host: alle zurück in den Hauptraum.
+export async function endBreakouts() {
+  if (!room || !isRoomHost(state.meta, room.localParticipant.identity)) return false
+  emit({ breakout: null })
+  await room.localParticipant.publishData(new TextEncoder().encode('{}'), { reliable: true, topic: 'breakout-end' }).catch(() => {})
+  if (subRoom) await leaveBreakout()
   return true
 }

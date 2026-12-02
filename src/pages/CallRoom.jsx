@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Track } from 'livekit-client'
-import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen, Maximize2, Minimize2, X, Crown } from 'lucide-react'
+import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen, Maximize2, Minimize2, X, Crown, LayoutGrid } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { useT } from '../i18n'
 import {
-  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam, isStudyLeader, setStudyLeaders,
+  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam, isStudyLeader, setStudyLeaders, isRoomHost, leaveBreakout,
 } from '../lib/callSession'
 import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
 import StudyLeaderControls from '../components/bible/StudyLeaderControls'
 import ResizeHandle from '../components/common/ResizeHandle'
+import BreakoutPanel from '../components/community/BreakoutPanel'
 import StudyPassagePanel from '../components/bible/StudyPassagePanel'
 
 // Max. gleichzeitig abonnierte Videos (Rest: nur Audio + Namenskachel).
@@ -60,6 +61,7 @@ export default function CallRoom() {
   const s = useCallSession()
   const [showList, setShowList] = useState(false)
   const [showChat, setShowChat] = useState(false)
+  const [showBreak, setShowBreak] = useState(false)
   const [chatH, setChatH] = useState(0.62)
   const [passH, setPassH] = useState(0.56)
   const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
@@ -177,12 +179,21 @@ export default function CallRoom() {
           onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
 
+      {s.myGroup && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: '#3A5F8A', fontSize: 13 }}>
+          <span style={{ flex: 1 }}>{t('Gruppe')} {Number(String(s.myGroup).slice(1))}</span>
+          <button onClick={() => leaveBreakout()} style={{ border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', background: '#0E151D', color: '#fff', fontSize: 12 }}>{t('Zurück zum Hauptraum')}</button>
+        </div>
+      )}
+      {showBreak && connected && <div style={{ position: 'relative' }}><BreakoutPanel breakout={s.breakout} myGroup={s.myGroup} onClose={() => setShowBreak(false)} /></div>}
+
       {isLeader && <StudyLeaderControls />}
 
       <div style={{ padding: '12px 16px calc(16px + env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', gap: 12 }}>
         <button aria-label="Mikrofon" onClick={toggleMic} disabled={!connected} style={btn(mic)}>{mic ? <Mic size={22} /> : <MicOff size={22} />}</button>
         <button aria-label="Kamera" onClick={toggleCam} disabled={!connected} style={btn(cam)}>{cam ? <Video size={22} /> : <VideoOff size={22} />}</button>
         {cam && <button aria-label="Kamera wechseln" onClick={flipCam} style={btn(true)}><SwitchCamera size={22} /></button>}
+        {connected && isRoomHost(s.meta, user?.id) && <button aria-label={t('Gruppenräume')} onClick={() => setShowBreak(v => !v)} style={btn(showBreak)}><LayoutGrid size={22} /></button>}
         <button aria-label="Chat" onClick={() => setShowChat(v => !v)} disabled={!connected} style={btn(showChat)}><MessageCircle size={22} /></button>
         <button aria-label="Auflegen" onClick={hangUp} style={btn(true, true)}><PhoneOff size={22} /></button>
       </div>

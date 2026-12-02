@@ -122,4 +122,13 @@ export default {
   'Verkleinern': 'Shrink',
   'Leitung entziehen': 'Remove as host',
   'Zur Leitung machen': 'Make host',
+  'Gruppenräume': 'Breakout rooms',
+  'Anzahl Gruppen': 'Number of groups',
+  'Zufällig verteilen': 'Assign randomly',
+  'Gruppe': 'Group',
+  'Du bist hier': 'You are here',
+  'Beitreten': 'Join',
+  'Hauptraum': 'Main room',
+  'Alle zurückholen': 'Bring everyone back',
+  'Zurück zum Hauptraum': 'Back to main room',
 }
