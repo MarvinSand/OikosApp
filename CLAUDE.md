@@ -10,7 +10,7 @@
 
 ## Sprach-/Videoräume mit LiveKit (Dez. 2026, phase115, Prototyp)
 
-- Tab „Räume“ in `CommunityDetail` (`CallRoomsPanel`), Tabelle `call_rooms` (Mitglieder lesen/anlegen, Ersteller/Admin löschen), Seite `/call/:roomId` (`pages/CallRoom.jsx`, `livekit-client`, eigener Lazy-Chunk). Token nur serverseitig: Edge Function `livekit-token` (prüft Mitgliedschaft, JWT 2 h). Secrets in Supabase: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Simulcast + adaptiveStream + dynacast an; max. 6 Videos gleichzeitig abonniert (`MAX_VISIBLE_VIDEOS`), Rest nur Audio. Mikrofon-Rechte: iOS `NSMicrophoneUsageDescription`, Android `RECORD_AUDIO`. **Status:** Migration phase115 + Function-Deploy prüfen, ob live.
+- Tab „Räume“ in `CommunityDetail` (`CallRoomsPanel`), Tabelle `call_rooms` (Mitglieder lesen/anlegen, Ersteller/Admin löschen), Seite `/call/:roomId` (`pages/CallRoom.jsx`, `livekit-client`, eigener Lazy-Chunk). Token nur serverseitig: Edge Function `livekit-token` (prüft Mitgliedschaft, JWT 2 h). Secrets in Supabase: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Simulcast + adaptiveStream + dynacast an; max. 6 Videos gleichzeitig abonniert (`MAX_VISIBLE_VIDEOS`), Rest nur Audio. Mikrofon-Rechte: iOS `NSMicrophoneUsageDescription`, Android `RECORD_AUDIO`. **Status:** phase115 + `livekit-token` live (2.12.2026); Secrets müssen noch gesetzt sein.
 
 ## Community-Chat = DM-Chat, Suche & Entdecken (Nov. 2026, phase114)
 
