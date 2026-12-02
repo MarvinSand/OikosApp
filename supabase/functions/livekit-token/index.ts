@@ -33,8 +33,10 @@ Deno.serve(async (req) => {
   const userId = await getUserId(req)
   if (!userId) return json({ error: 'unauthorized' }, 401)
 
-  const { roomId } = await req.json().catch(() => ({}))
+  const { roomId, breakout } = await req.json().catch(() => ({}))
   if (typeof roomId !== 'string' || !/^[0-9a-f-]{36}$/i.test(roomId)) return json({ error: 'bad_room' }, 400)
+
+  if (breakout != null && !/^b[1-9]$/.test(String(breakout))) return json({ error: 'bad_breakout' }, 400)
 
   const db = serviceClient()
   const { data: room } = await db.from('call_rooms').select('id, community_id, name, kind, visibility').eq('id', roomId).maybeSingle()
@@ -54,7 +56,7 @@ Deno.serve(async (req) => {
   const token = await signJwt({
     iss: apiKey, sub: userId, name, nbf: now - 10, exp: now + TTL_SECONDS,
     metadata: JSON.stringify({ avatar: profile?.avatar_url || null }),
-    video: { room: room.id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
+    video: { room: breakout ? `${room.id}~${breakout}` : room.id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
   }, apiSecret)
 
   return json({ token, url, roomName: room.name, kind: room.kind })
