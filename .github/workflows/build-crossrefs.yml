@@ -1,0 +1,31 @@
+name: Build cross-references data
+
+# Lädt die OpenBible.info-Querverweise (CC BY 4.0), erzeugt public/crossrefs/*.json
+# und committet sie auf den gewählten Branch. Manuell: Actions → Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download OpenBible cross-references
+        run: |
+          curl -fsSL -o /tmp/cr.zip https://a.openbible.info/data/cross-references.zip
+          unzip -o /tmp/cr.zip -d /tmp/cr
+      - name: Build JSON shards
+        run: node scripts/build-crossrefs.mjs "$(ls /tmp/cr/*.txt | head -1)"
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add public/crossrefs
+          git diff --cached --quiet || git commit -m "Querverweise-Daten (OpenBible.info, CC BY) erzeugt"
+          git push
