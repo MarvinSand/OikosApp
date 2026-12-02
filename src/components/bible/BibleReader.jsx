@@ -186,9 +186,10 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
   const [synced, setSynced] = useState(null) // { book, chapter, set } | null
   const sv = call.syncedView
   useEffect(() => {
-    if (!sv || isLeader) return
+    // Leitung ohne eigenes „Live“ sieht die Auswahl der anderen Leitung wie ein Zuschauer.
+    if (!sv || (isLeader && call.verseSync)) return
     if (sv.off) { setSynced(null); return }
-    if (!call.follow) return
+    if (!isLeader && !call.follow) return
     if (sv.book !== book || sv.chapter !== chapter) {
       userNavigatedRef.current = true
       setBook(sv.book); setChapter(sv.chapter); setSelectedVerses(new Set())
