@@ -7,6 +7,7 @@ import {
   useHighlightComposerPreset, closeHighlightComposer, HIGHLIGHTS_CHANGED_EVENT,
 } from '../../lib/highlightComposer'
 import HighlightComposerSheet from '../home/HighlightComposerSheet'
+import CallMiniBar from './CallMiniBar'
 
 // Overlays, die von überall ausgelöst werden können (Pop-up nach dem Standort-
 // Eintrag, Moderator-Fenster „In Aktuelles anzeigen“). Einmal in der App
@@ -16,6 +17,7 @@ export default function GlobalHosts() {
   return (
     <>
       <RegionJoinNotice />
+      <CallMiniBar />
       {composerPreset && (
         <HighlightComposerSheet
           preset={composerPreset}
