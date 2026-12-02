@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { BookMarked, AlertCircle } from 'lucide-react'
 import { completeYouVersionLogin, completeYouVersionSignIn } from '../lib/youversion'
 import {
-  resolveYouVersionRedirectUri, YOUVERSION_FROM_APP_KEY, YOUVERSION_APP_RETURN_HOST, YOUVERSION_APP_RETURN_PATH,
+  resolveYouVersionRedirectUri, consumeYouVersionFromApp, YOUVERSION_APP_RETURN_HOST, YOUVERSION_APP_RETURN_PATH,
 } from '../hooks/useYouVersionAccount'
 import { supabase } from '../lib/supabase'
 import { useT } from '../i18n'
@@ -13,6 +13,7 @@ export default function YouVersionCallback() {
   const { t } = useT()
   const [status, setStatus] = useState('loading') // 'loading' | 'success' | 'error' | 'app'
   const [appLink, setAppLink] = useState(null)
+  const [pendingToken, setPendingToken] = useState(null)
   const [errorDetail, setErrorDetail] = useState(null)
   const [fallbackPath, setFallbackPath] = useState('/bible')
 
@@ -66,15 +67,19 @@ export default function YouVersionCallback() {
           const { tokenHash } = await completeYouVersionSignIn({ code, state, redirectUri })
           // Login kam aus der App (die Brückenseite hat den Merker im Browser
           // gesetzt): Anmeldung nicht hier einlösen, sondern per Link in die App holen.
-          let fromApp = false
-          try {
-            const ts = Number(localStorage.getItem(YOUVERSION_FROM_APP_KEY) || 0)
-            fromApp = ts > 0 && Date.now() - ts < 15 * 60 * 1000
-            localStorage.removeItem(YOUVERSION_FROM_APP_KEY)
-          } catch { /* ignore */ }
+          const fromApp = consumeYouVersionFromApp()
+          const link = `${YOUVERSION_APP_RETURN_HOST}${YOUVERSION_APP_RETURN_PATH}?th=${encodeURIComponent(tokenHash)}`
           if (fromApp) {
-            setAppLink(`${YOUVERSION_APP_RETURN_HOST}${YOUVERSION_APP_RETURN_PATH}?th=${encodeURIComponent(tokenHash)}`)
+            setAppLink(link)
             setStatus('app')
+            return
+          }
+          // Merker fehlt (z. B. anderer Origin): auf dem Handy nachfragen statt still
+          // im Browser anzumelden – der Code ist verbraucht, der Token bleibt im State.
+          if (/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+            setAppLink(link)
+            setPendingToken(tokenHash)
+            setStatus('choose')
             return
           }
           const { error: verifyError } = await supabase.auth.verifyOtp({
@@ -92,6 +97,19 @@ export default function YouVersionCallback() {
     })()
   }, [navigate])
 
+  const continueInBrowser = async () => {
+    setStatus('loading')
+    try {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: pendingToken, type: 'magiclink' })
+      if (error) throw error
+      setStatus('success')
+      setTimeout(() => navigate('/', { replace: true }), 800)
+    } catch (e) {
+      setStatus('error')
+      setErrorDetail(e.message)
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center" style={{ backgroundColor: 'var(--color-bg)' }}>
       {status === 'loading' && (
@@ -107,6 +125,21 @@ export default function YouVersionCallback() {
           </div>
           <h1 className="text-xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>{t('YouVersion verbunden')}</h1>
           <p style={{ color: 'var(--color-text-secondary)' }}>{t('Du wirst weitergeleitet…')}</p>
+        </>
+      )}
+      {status === 'choose' && (
+        <>
+          <div className="w-20 h-20 rounded-2xl flex items-center justify-center mb-6" style={{ backgroundColor: 'var(--color-bg-secondary)' }}>
+            <BookMarked size={36} style={{ color: 'var(--color-accent)' }} />
+          </div>
+          <h1 className="text-xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>{t('Anmeldung bestätigt')}</h1>
+          <p className="mb-6" style={{ color: 'var(--color-text-secondary)' }}>{t('Wo möchtest du weitermachen?')}</p>
+          <a href={appLink} className="px-5 py-2.5 rounded-xl font-medium mb-3" style={{ backgroundColor: 'var(--color-accent)', color: 'white' }}>
+            {t('In der Oikos-App öffnen')}
+          </a>
+          <button onClick={continueInBrowser} className="px-5 py-2.5 rounded-xl font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+            {t('Im Browser weitermachen')}
+          </button>
         </>
       )}
       {status === 'app' && (

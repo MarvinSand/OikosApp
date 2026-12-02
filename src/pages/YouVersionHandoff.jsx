@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { YOUVERSION_FROM_APP_KEY } from '../hooks/useYouVersionAccount'
+import { markYouVersionFromApp } from '../hooks/useYouVersionAccount'
 import { useT } from '../i18n'
 
 // Brückenseite im System-Browser: Die App startet den YouVersion-Login hier.
@@ -15,7 +15,7 @@ export default function YouVersionHandoff() {
       window.location.replace('/auth')
       return
     }
-    try { localStorage.setItem(YOUVERSION_FROM_APP_KEY, String(Date.now())) } catch { /* ignore */ }
+    markYouVersionFromApp()
     window.location.replace(to)
   }, [])
   return (

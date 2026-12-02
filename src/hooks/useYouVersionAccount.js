@@ -30,6 +30,34 @@ export const YOUVERSION_CALLBACK_PATH = '/auth/youversion/callback'
 // App-Login: Brückenseite im System-Browser + Rückweg per Universal/App Link.
 export const YOUVERSION_HANDOFF_PATH = '/auth/youversion/handoff'
 export const YOUVERSION_FROM_APP_KEY = 'oikos_yv_from_app'
+
+// Zusätzlich zum localStorage (gilt nur pro Origin) ein Cookie auf der Hauptdomain:
+// Leitet YouVersion auf eine andere (Sub-)Domain zurück als die, auf der die
+// Brückenseite lief (z. B. oikosapp.net ↔ www.oikosapp.net), ist der Merker sonst
+// weg und der Nutzer wird im Browser statt in der App angemeldet.
+function apexDomain() {
+  const parts = window.location.hostname.split('.')
+  return parts.length >= 2 ? parts.slice(-2).join('.') : window.location.hostname
+}
+export function markYouVersionFromApp() {
+  try { localStorage.setItem(YOUVERSION_FROM_APP_KEY, String(Date.now())) } catch { /* ignore */ }
+  try {
+    document.cookie = `${YOUVERSION_FROM_APP_KEY}=1; Max-Age=900; Path=/; Domain=${apexDomain()}; Secure; SameSite=Lax`
+  } catch { /* ignore */ }
+}
+export function consumeYouVersionFromApp() {
+  let fromApp = false
+  try {
+    const ts = Number(localStorage.getItem(YOUVERSION_FROM_APP_KEY) || 0)
+    fromApp = ts > 0 && Date.now() - ts < 15 * 60 * 1000
+    localStorage.removeItem(YOUVERSION_FROM_APP_KEY)
+  } catch { /* ignore */ }
+  try {
+    if (document.cookie.split('; ').some(c => c.startsWith(`${YOUVERSION_FROM_APP_KEY}=`))) fromApp = true
+    document.cookie = `${YOUVERSION_FROM_APP_KEY}=; Max-Age=0; Path=/; Domain=${apexDomain()}; Secure; SameSite=Lax`
+  } catch { /* ignore */ }
+  return fromApp
+}
 // Rückkehr-Link in die App: Host + Pfadpräfix müssen in AASA/assetlinks stehen
 // (oikosconnect.net, /join). Anderer Host als die Callback-Seite, damit iOS den
 // Tipp als Universal Link öffnet und nicht in Safari bleibt.

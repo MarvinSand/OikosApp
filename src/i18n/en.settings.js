@@ -319,4 +319,12 @@ export default {
   'Ausgewählte Geschwister': 'Selected brothers & sisters',
   'Du bist noch in keiner Community.': 'You are not in any community yet.',
   '— Community auswählen —': '— Select community —',
+  // ── Update-Hinweis & YouVersion-Rückkehr ──
+  'Neue Version verfügbar': 'New version available',
+  'Es gibt eine neue Version mit Verbesserungen und neuen Funktionen.': 'There is a new version with improvements and new features.',
+  'Jetzt aktualisieren': 'Update now',
+  'Später': 'Later',
+  'Wo möchtest du weitermachen?': 'Where would you like to continue?',
+  'In der Oikos-App öffnen': 'Open in the Oikos app',
+  'Im Browser weitermachen': 'Continue in browser',
 }
