@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, ChevronDown, BookMarked, Bookmark, StickyNote, X, Search, Plus, Star, Share2, Lock, Globe, Home as HomeIcon, UserCheck, Users, ChevronUp, MoreHorizontal, Link2 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
@@ -23,11 +23,14 @@ import FeedPostSheet from '../components/feed/FeedPostSheet'
 import BookChapterPicker from '../components/bible/BookChapterPicker'
 import VersePickerSheet from '../components/bible/VersePickerSheet'
 import VersionPicker from '../components/bible/VersionPicker'
+import StudyBanner from '../components/bible/StudyBanner'
+import SegmentedTabs from '../components/layout/SegmentedTabs'
 import VisibilityPicker, { VISIBILITY_OPTIONS } from '../components/common/VisibilityPicker'
 
+const BibleStudiesPanel = lazy(() => import('../components/bible/BibleStudiesPanel'))
 const BIBLE_ID_STORAGE_KEY = 'oikos_bible_version_id'
 
-export default function BibleView() {
+function BibleReader() {
   const navigate = useNavigate()
   const { t } = useT()
   const { user } = useAuth()
@@ -283,7 +286,7 @@ export default function BibleView() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--color-bg)' }}>
       {/* Header */}
-      <div className="sticky top-0 z-20 px-4 pt-4 pb-3" style={{ backgroundColor: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)' }}>
+      <div className="sticky z-20 px-4 pt-4 pb-3" style={{ top: 56, backgroundColor: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)' }}>
         <div className="flex items-center justify-between mb-3">
           <h1 className="text-lg font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
             <BookMarked size={20} style={{ color: 'var(--color-accent)' }} /> {t('Bibel')}
@@ -291,6 +294,7 @@ export default function BibleView() {
           <YouVersionBadge yv={yv} />
         </div>
 
+        <StudyBanner book={book} chapter={chapter} bibleId={bibleId} />
         <div className="flex items-center justify-between gap-2">
           <button onClick={goPrevChapter} className="p-2 rounded-lg" style={{ color: 'var(--color-text-secondary)' }}>
             <ChevronLeft size={20} />
@@ -784,5 +788,28 @@ function CustomColorButton({ value, onPick, onCommit, onRemove }) {
         aria-label={t('Eigene Farbe wählen')}
       />
     </button>
+  )
+}
+
+// Bibel-Tab: Reader + „Bibelstudien“ (Räume mit Terminen, Leitung, Raumchat).
+// Der Reader bleibt beim Umschalten gemountet (Position/Marker bleiben erhalten).
+export default function BibleView() {
+  const { t } = useT()
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState('bible')
+  const bookParam = searchParams.get('book')
+  // Öffnet die Leitung eine Stelle (Link /bible?book=…), zurück zum Reader springen.
+  useEffect(() => { if (bookParam) setTab('bible') }, [bookParam, searchParams])
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: 'var(--color-bg)' }}>
+      <div className="sticky top-0 z-30 px-4 py-2" style={{ backgroundColor: 'var(--color-bg)', height: 56 }}>
+        <SegmentedTabs
+          tabs={[{ key: 'bible', label: t('Bibel') }, { key: 'studies', label: t('Bibelstudium') }]}
+          active={tab} onSelect={setTab}
+        />
+      </div>
+      <div style={{ display: tab === 'bible' ? 'block' : 'none' }}><BibleReader /></div>
+      {tab === 'studies' && <Suspense fallback={null}><BibleStudiesPanel /></Suspense>}
+    </div>
   )
 }

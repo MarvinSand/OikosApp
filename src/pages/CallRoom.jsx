@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { Track } from 'livekit-client'
+import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen } from 'lucide-react'
+import { useAuth } from '../hooks/useAuth'
+import { useT } from '../i18n'
+import {
+  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam,
+} from '../lib/callSession'
+import { buildBibleLink } from '../lib/bibleLink'
+import CallChatPanel from '../components/community/CallChatPanel'
+import StudyLeaderControls from '../components/bible/StudyLeaderControls'
+import StudyPassagePanel from '../components/bible/StudyPassagePanel'
+
+// Max. gleichzeitig abonnierte Videos (Rest: nur Audio + Namenskachel).
+const MAX_VISIBLE_VIDEOS = 6
+
+function initials(name = '') {
+  return (name.trim().split(/\s+/).map(w => [...w][0]).slice(0, 2).join('') || '?').toUpperCase()
+}
+
+// Audio spielt callSession.js – hier nur das Video.
+function Tile({ p, showVideo }) {
+  const videoRef = useRef(null)
+  const camPub = p.getTrackPublication(Track.Source.Camera)
+  const micPub = p.getTrackPublication(Track.Source.Microphone)
+  const camTrack = showVideo && camPub?.track && !camPub.isMuted ? camPub.track : null
+
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el || !camTrack) return
+    camTrack.attach(el)
+    return () => { camTrack.detach(el) }
+  }, [camTrack])
+
+  const muted = !micPub || micPub.isMuted
+  return (
+    <div style={{
+      position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#1c2733', minHeight: 120,
+      aspectRatio: '4 / 3', outline: p.isSpeaking ? '3px solid #6FA8DC' : 'none',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+    }}>
+      {camTrack
+        ? <video ref={videoRef} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: p.isLocal ? 'scaleX(-1)' : 'none' }} />
+        : <div style={{ width: 64, height: 64, borderRadius: 32, background: '#3A5F8A', color: '#fff', fontWeight: 700, fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(p.name || p.identity)}</div>}
+      <div style={{ position: 'absolute', left: 8, bottom: 8, right: 8, display: 'flex', alignItems: 'center', gap: 6, color: '#fff', fontSize: 12, textShadow: '0 1px 3px rgba(0,0,0,.7)' }}>
+        {muted && <MicOff size={14} />}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name || p.identity}{p.isLocal ? ' (Du)' : ''}</span>
+      </div>
+    </div>
+  )
+}
+
+export default function CallRoom() {
+  const { roomId } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const { t } = useT()
+  const s = useCallSession()
+  const [showList, setShowList] = useState(false)
+  const [showChat, setShowChat] = useState(false)
+  const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
+  const startedRef = useRef(false)
+
+  useEffect(() => { joinCall(roomId) }, [roomId])
+  // Verbindung wurde (z. B. durch Auflegen in der Mini-Leiste) beendet → zurück.
+  useEffect(() => {
+    if (s.status !== 'idle') startedRef.current = true
+    else if (startedRef.current && !s.error) navigate(-1)
+  }, [s.status, s.error, navigate])
+
+  const room = getCallRoom()
+  const connected = s.status === 'connected' && room && s.roomId === roomId
+  const participants = connected ? [room.localParticipant, ...room.remoteParticipants.values()] : []
+  const mic = connected && room.localParticipant.isMicrophoneEnabled
+  const cam = connected && room.localParticipant.isCameraEnabled
+
+  const ordered = useMemo(() => {
+    const score = p => (p.isSpeaking ? 4 : 0) + (p.isCameraEnabled ? 2 : 0) + (p.isLocal ? 1 : 0)
+    return [...participants].sort((a, b) => score(b) - score(a) || (b.lastSpokeAt || 0) - (a.lastSpokeAt || 0))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [participants.map(p => `${p.identity}:${p.isSpeaking}:${p.isCameraEnabled}`).join('|')])
+  const videoIds = new Set(ordered.filter(p => p.isCameraEnabled).slice(0, MAX_VISIBLE_VIDEOS).map(p => p.identity))
+
+  useEffect(() => {
+    // Außerhalb des Limits Video abbestellen (spart Bandbreite/CPU), Audio bleibt.
+    for (const p of room?.remoteParticipants?.values?.() || []) {
+      const pub = p.getTrackPublication(Track.Source.Camera)
+      if (pub) pub.setSubscribed(videoIds.has(p.identity))
+    }
+  })
+
+  async function flipCam() {
+    const pub = room?.localParticipant.getTrackPublication(Track.Source.Camera)
+    const cur = pub?.track?.mediaStreamTrack?.getSettings?.().facingMode
+    await pub?.videoTrack?.restartTrack({ facingMode: cur === 'environment' ? 'user' : 'environment' }).catch(() => {})
+  }
+  async function hangUp() { await leaveCall(); navigate(-1) }
+
+  const isLeader = connected && s.meta?.isStudy && s.meta.leaderId === user?.id
+  const passage = s.passage
+  const btn = (on, danger) => ({
+    width: 52, height: 52, borderRadius: 26, border: 'none', cursor: 'pointer', color: '#fff', flexShrink: 0,
+    background: danger ? '#D64545' : on ? '#3A4A5C' : '#6B7785', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  })
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 60, background: '#0E151D', color: '#fff', display: 'flex', flexDirection: 'column',
+      paddingTop: 'env(safe-area-inset-top)',
+    }}>
+      <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontFamily: 'Lora, serif', fontWeight: 600, fontSize: 16, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.meta?.name || t('Raum')}</span>
+        {s.meta?.isStudy && passage && hiddenSeq === passage.seq && (
+          <button aria-label={t('Aktuelle Stelle')} onClick={() => setHiddenSeq(null)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}><BookOpen size={18} /></button>
+        )}
+        <button onClick={() => setShowList(v => !v)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
+          <Users size={18} /> {participants.length}
+        </button>
+      </div>
+
+      {s.status === 'connecting' && <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t('Verbinde …')}</div>}
+      {s.status === 'idle' && s.error && (
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+          <div>{t('Verbindung fehlgeschlagen')}</div>
+          <div style={{ fontSize: 12, opacity: .6 }}>{s.error}</div>
+          <button onClick={() => navigate(-1)} style={{ padding: '10px 20px', borderRadius: 12, border: 'none', background: '#3A5F8A', color: '#fff', cursor: 'pointer' }}>{t('Zurück')}</button>
+        </div>
+      )}
+      {connected && (
+        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <div style={{ height: '100%', overflowY: 'auto', padding: 12, display: 'grid', gap: 10, alignContent: 'start',
+            gridTemplateColumns: ordered.length <= 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))' }}>
+            {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} />)}
+          </div>
+          {showList && (
+            <div style={{ position: 'absolute', top: 4, right: 12, background: '#1c2733', borderRadius: 12, padding: 12, minWidth: 180, maxHeight: '50%', overflowY: 'auto', boxShadow: '0 6px 24px rgba(0,0,0,.5)' }}>
+              {participants.map(p => (
+                <div key={p.identity} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14 }}>
+                  {p.isMicrophoneEnabled ? <Mic size={14} /> : <MicOff size={14} opacity={.6} />}
+                  <span>{p.name || p.identity}{p.isLocal ? ' (Du)' : ''}{p.identity === s.meta?.leaderId ? ` · ${t('Leitung')}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {showChat && (
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '62%', background: '#0E151D', borderTop: '1px solid #26323f', borderRadius: '16px 16px 0 0', boxShadow: '0 -8px 24px rgba(0,0,0,.4)' }}>
+              <CallChatPanel roomId={roomId} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {connected && s.meta?.isStudy && passage && hiddenSeq !== passage.seq && (
+        <StudyPassagePanel passage={passage} onClose={() => setHiddenSeq(passage.seq)}
+          onExpand={() => navigate(buildBibleLink(passage))} />
+      )}
+
+      {isLeader && <StudyLeaderControls />}
+
+      <div style={{ padding: '12px 16px calc(16px + env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', gap: 12 }}>
+        <button aria-label="Mikrofon" onClick={toggleMic} disabled={!connected} style={btn(mic)}>{mic ? <Mic size={22} /> : <MicOff size={22} />}</button>
+        <button aria-label="Kamera" onClick={toggleCam} disabled={!connected} style={btn(cam)}>{cam ? <Video size={22} /> : <VideoOff size={22} />}</button>
+        {cam && <button aria-label="Kamera wechseln" onClick={flipCam} style={btn(true)}><SwitchCamera size={22} /></button>}
+        <button aria-label="Chat" onClick={() => setShowChat(v => !v)} disabled={!connected} style={btn(showChat)}><MessageCircle size={22} /></button>
+        <button aria-label="Auflegen" onClick={hangUp} style={btn(true, true)}><PhoneOff size={22} /></button>
+      </div>
+    </div>
+  )
+}
