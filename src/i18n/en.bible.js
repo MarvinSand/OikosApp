@@ -1,6 +1,8 @@
 // Englische Übersetzungen (bible). Schlüssel = deutscher Originaltext.
 export default {
   'im Raum': 'in the room',
+  'Jetzt live': 'Live now',
+  'Demnächst': 'Coming up',
   // BibleView
   'Bibel': 'Bible',
   'Meine Verse': 'My verses',

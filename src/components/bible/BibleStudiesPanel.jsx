@@ -68,6 +68,68 @@ export default function BibleStudiesPanel() {
     setCreating(false); setEditId(null)
     setForm({ name: '', description: '', communityId: '', visibility: 'community', withDate: true }); setSched(emptySchedule())
   }
+  const sec = { fontSize: 12, fontWeight: 700, letterSpacing: .8, textTransform: 'uppercase', color: 'var(--color-text-tertiary)', margin: '6px 2px 0' }
+  const isLive = s => isStudyLive(s) || (presence[s.id] || []).length > 0
+  const liveList = sorted.filter(isLive)
+  const upcoming = sorted.filter(s => !isLive(s))
+  const PALETTE = ['#F4B6C8', '#B8E0C0', '#BFD3F5', '#F6D9A8', '#CDB8F0']
+  const chip = { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999 }
+  const canEdit = s => s.leader_id === user?.id || s.created_by === user?.id
+
+  function renderCard(s, hero) {
+    const live = isLive(s)
+    const inRoom = session.roomId === s.id && session.status !== 'idle'
+    const people = presence[s.id] || []
+    const where = s.visibility === 'public' ? t('Öffentlich') : s.communities?.name
+    const when = s.next ? formatStudyDate(s.next, lang) : t('Kein fester Termin')
+    const actions = canEdit(s) && (
+      <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+        <button aria-label={t('Bearbeiten')} onClick={() => startEdit(s)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)', padding: 4 }}><Pencil size={16} /></button>
+        <button aria-label={t('Löschen')} onClick={() => remove(s.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)', padding: 4 }}><Trash2 size={16} /></button>
+      </div>
+    )
+    if (hero) {
+      return (
+        <div key={s.id} style={{ ...card, borderRadius: 20, padding: 16, border: '1px solid #3A5F8A', background: 'linear-gradient(160deg, rgba(58,95,138,.28), var(--color-surface) 70%)', boxShadow: '0 0 0 1px rgba(58,95,138,.25), 0 8px 24px rgba(0,0,0,.18)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+            <span style={{ ...chip, background: 'rgba(214,69,69,.18)', color: '#E65A5A' }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: '#E65A5A' }} />LIVE</span>
+            <span style={{ ...chip, background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)' }}>{s.visibility === 'public' ? <Globe size={11} /> : <Users size={11} />}{where}</span>
+            <span style={{ flex: 1 }} />{actions}
+          </div>
+          <div style={{ fontFamily: 'Lora, serif', fontWeight: 700, fontSize: 20, lineHeight: 1.2, color: 'var(--color-text)' }}>{s.name}</div>
+          {s.description && <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>{s.description}</div>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
+              {people.slice(0, 5).map((p, i) => (
+                <div key={p.identity} title={p.name} style={{ width: 32, height: 32, borderRadius: '50%', marginLeft: i ? -8 : 0, border: '2px solid var(--color-surface)', overflow: 'hidden', background: PALETTE[i % PALETTE.length], color: '#222', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {p.avatar ? <img src={p.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (p.name || '?').trim().charAt(0).toUpperCase()}
+                </div>
+              ))}
+              {people.length > 5 && <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginLeft: 6 }}>+{people.length - 5}</span>}
+              {people.length > 0 && <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginLeft: 8, whiteSpace: 'nowrap' }}>{people.length} {t('im Raum')}</span>}
+            </div>
+            <button onClick={() => navigate(`/call/${s.id}`)} style={{ padding: '10px 18px', borderRadius: 999, border: 'none', cursor: 'pointer', background: '#5BC0F8', color: '#06223A', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>
+              {inRoom ? t('Zum Raum') : t('Beitreten')}
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div key={s.id} onClick={() => navigate(`/call/${s.id}`)} style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: 12, cursor: 'pointer' }}>
+        <div style={{ width: 46, height: 46, borderRadius: 14, background: 'rgba(58,95,138,.22)', color: '#5BC0F8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><CalendarDays size={22} /></div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#5BC0F8' }}>{when}</div>
+          <div style={{ fontFamily: 'Lora, serif', fontWeight: 600, fontSize: 15, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>
+          <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {s.description || where}{s.description ? ` · ${where}` : ''}{formatRecurrenceLabel(s) ? ` · ${formatRecurrenceLabel(s)}` : ''}
+          </div>
+        </div>
+        <span onClick={e => e.stopPropagation()}>{actions}</span>
+      </div>
+    )
+  }
+
   async function create(e) {
     e.preventDefault()
     const isPublic = form.visibility === 'public' || myCommunities.length === 0
@@ -153,55 +215,10 @@ export default function BibleStudiesPanel() {
         </div>
       )}
 
-      {sorted.map(s => {
-        const live = isStudyLive(s)
-        const inRoom = session.roomId === s.id && session.status !== 'idle'
-        return (
-          <div key={s.id} style={card}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-              <div style={{ width: 40, height: 40, borderRadius: 12, background: '#3A5F8A', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Video size={20} /></div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{s.name}</div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>{s.visibility === 'public' ? t('Öffentlich') : s.communities?.name}</div>
-                {s.description && <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>{s.description}</div>}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6, fontSize: 13, color: live ? '#D64545' : 'var(--color-text-secondary)' }}>
-                  {live ? <Radio size={14} /> : <CalendarDays size={14} />}
-                  {live ? t('Läuft gerade / startet gleich')
-                    : s.next ? `${t('Nächster Termin')}: ${formatStudyDate(s.next, lang)}` : t('Kein fester Termin')}
-                </div>
-                {formatRecurrenceLabel(s) && <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>{formatRecurrenceLabel(s)}</div>}
-                {(presence[s.id] || []).length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: '#2E8B57', marginBottom: 4 }}>
-                      {presence[s.id].length} {t('im Raum')}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {presence[s.id].slice(0, 12).map(p => (
-                        <div key={p.identity} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'var(--color-bg-secondary)', borderRadius: 14, padding: '2px 8px 2px 2px', maxWidth: '100%' }}>
-                          {p.avatar
-                            ? <img src={p.avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} />
-                            : <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#3A5F8A', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(p.name || '?').trim().charAt(0).toUpperCase()}</div>}
-                          <span style={{ fontSize: 12, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
-                        </div>
-                      ))}
-                      {presence[s.id].length > 12 && <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', alignSelf: 'center' }}>+{presence[s.id].length - 12}</span>}
-                    </div>
-                  </div>
-                )}
-              </div>
-              {(s.leader_id === user?.id || s.created_by === user?.id) && (
-                <button aria-label={t('Bearbeiten')} onClick={() => startEdit(s)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)' }}><Pencil size={18} /></button>
-              )}
-              {(s.leader_id === user?.id || s.created_by === user?.id) && (
-                <button aria-label={t('Löschen')} onClick={() => remove(s.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)' }}><Trash2 size={18} /></button>
-              )}
-            </div>
-            <button onClick={() => navigate(`/call/${s.id}`)} style={{ marginTop: 10, width: '100%', padding: 10, borderRadius: 12, border: 'none', cursor: 'pointer', background: live || inRoom ? '#3A5F8A' : 'var(--color-bg-secondary)', color: live || inRoom ? '#fff' : 'var(--color-text)', fontWeight: 600 }}>
-              {inRoom ? t('Zum Raum') : t('Beitreten')}
-            </button>
-          </div>
-        )
-      })}
+      {liveList.length > 0 && <div style={sec}>{t('Jetzt live')}</div>}
+      {liveList.map(s => renderCard(s, true))}
+      {upcoming.length > 0 && <div style={sec}>{t('Demnächst')}</div>}
+      {upcoming.map(s => renderCard(s, false))}
     </div>
   )
 }
