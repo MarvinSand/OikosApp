@@ -10,6 +10,7 @@ import {
 import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
 import StudyLeaderControls from '../components/bible/StudyLeaderControls'
+import ResizeHandle from '../components/common/ResizeHandle'
 import StudyPassagePanel from '../components/bible/StudyPassagePanel'
 
 // Max. gleichzeitig abonnierte Videos (Rest: nur Audio + Namenskachel).
@@ -59,7 +60,8 @@ export default function CallRoom() {
   const s = useCallSession()
   const [showList, setShowList] = useState(false)
   const [showChat, setShowChat] = useState(false)
-  const [chatFull, setChatFull] = useState(false)
+  const [chatH, setChatH] = useState(0.62)
+  const [passH, setPassH] = useState(0.56)
   const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
   const startedRef = useRef(false)
 
@@ -106,7 +108,7 @@ export default function CallRoom() {
   })
 
   return (
-    <div style={{
+    <div data-resize-parent style={{
       position: 'fixed', inset: 0, zIndex: 60, background: '#0E151D', color: '#fff', display: 'flex', flexDirection: 'column',
       paddingTop: 'env(safe-area-inset-top)',
     }}>
@@ -129,7 +131,7 @@ export default function CallRoom() {
         </div>
       )}
       {connected && (
-        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        <div data-resize-parent style={{ flex: 1, minHeight: 0, position: 'relative' }}>
           <div style={{ height: '100%', overflowY: 'auto', padding: 12, display: 'grid', gap: 10, alignContent: 'start',
             gridTemplateColumns: ordered.length <= 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))' }}>
             {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} />)}
@@ -157,11 +159,12 @@ export default function CallRoom() {
             </div>
           )}
           {showChat && (
-            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: chatFull ? '100%' : '62%', display: 'flex', flexDirection: 'column', background: '#0E151D', borderTop: '1px solid #26323f', borderRadius: chatFull ? 0 : '16px 16px 0 0', boxShadow: '0 -8px 24px rgba(0,0,0,.4)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 4px 16px', flexShrink: 0 }}>
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.round(chatH * 100)}%`, display: 'flex', flexDirection: 'column', background: '#0E151D', borderTop: '1px solid #26323f', borderRadius: chatH > 0.97 ? 0 : '16px 16px 0 0', boxShadow: '0 -8px 24px rgba(0,0,0,.4)' }}>
+              <ResizeHandle onHeight={setChatH} min={0.15} max={1} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 4px 16px', flexShrink: 0 }}>
                 <span style={{ flex: 1, fontWeight: 600, fontSize: 15 }}>{t('Chat')}</span>
-                <button aria-label={chatFull ? t('Verkleinern') : t('Vergrößern')} onClick={() => setChatFull(v => !v)} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{chatFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
-                <button aria-label={t('Schließen')} onClick={() => { setShowChat(false); setChatFull(false) }} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
+                <button aria-label={chatH > 0.9 ? t('Verkleinern') : t('Vergrößern')} onClick={() => setChatH(h => h > 0.9 ? 0.62 : 1)} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{chatH > 0.9 ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+                <button aria-label={t('Schließen')} onClick={() => { setShowChat(false) }} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
               </div>
               <div style={{ flex: 1, minHeight: 0 }}><CallChatPanel roomId={roomId} /></div>
             </div>
@@ -170,7 +173,7 @@ export default function CallRoom() {
       )}
 
       {connected && s.meta?.isStudy && passage && hiddenSeq !== passage.seq && (
-        <StudyPassagePanel passage={passage} onClose={() => setHiddenSeq(passage.seq)}
+        <StudyPassagePanel passage={passage} height={passH} onHeight={setPassH} onClose={() => setHiddenSeq(passage.seq)}
           onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
 

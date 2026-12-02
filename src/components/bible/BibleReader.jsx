@@ -197,6 +197,12 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
     if (sv.verses.length) setPendingVerses({ start: Math.min(...sv.verses), end: Math.min(...sv.verses) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sv?.seq])
+  // „Folgen“ aus → von der Leitung gesetzte Auswahl verschwindet.
+  useEffect(() => {
+    if (call.follow || isLeader) return
+    setSynced(prev => { if (prev) setPendingVerses(null); return null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call.follow])
   const syncedSet = synced && synced.book === book && synced.chapter === chapter ? synced.set : null
 
   function selectVersion(id) {
