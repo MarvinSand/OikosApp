@@ -106,4 +106,12 @@ export default {
   'Noch keine Räume': 'No rooms yet',
   'Start *': 'Start *',
   'Bibel groß': 'Bible fullscreen',
+  'Live: an': 'Live: on',
+  'Live teilen': 'Share live',
+  'Ausgewählte Verse live für alle zeigen': 'Show selected verses live to everyone',
+  'Einklappen': 'Collapse',
+  'Vergrößern': 'Enlarge',
+  'Verkleinern': 'Shrink',
+  'Leitung entziehen': 'Remove as host',
+  'Zur Leitung machen': 'Make host',
 }

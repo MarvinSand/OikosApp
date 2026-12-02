@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Track } from 'livekit-client'
-import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen } from 'lucide-react'
+import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen, Maximize2, Minimize2, X, Crown } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { useT } from '../i18n'
 import {
-  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam,
+  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam, isStudyLeader, setStudyLeaders,
 } from '../lib/callSession'
 import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
@@ -59,6 +59,7 @@ export default function CallRoom() {
   const s = useCallSession()
   const [showList, setShowList] = useState(false)
   const [showChat, setShowChat] = useState(false)
+  const [chatFull, setChatFull] = useState(false)
   const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
   const startedRef = useRef(false)
 
@@ -97,7 +98,7 @@ export default function CallRoom() {
   }
   async function hangUp() { await leaveCall(); navigate(-1) }
 
-  const isLeader = connected && s.meta?.isStudy && s.meta.leaderId === user?.id
+  const isLeader = connected && isStudyLeader(s.meta, user?.id)
   const passage = s.passage
   const btn = (on, danger) => ({
     width: 52, height: 52, borderRadius: 26, border: 'none', cursor: 'pointer', color: '#fff', flexShrink: 0,
@@ -135,17 +136,34 @@ export default function CallRoom() {
           </div>
           {showList && (
             <div style={{ position: 'absolute', top: 4, right: 12, background: '#1c2733', borderRadius: 12, padding: 12, minWidth: 180, maxHeight: '50%', overflowY: 'auto', boxShadow: '0 6px 24px rgba(0,0,0,.5)' }}>
-              {participants.map(p => (
-                <div key={p.identity} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14 }}>
-                  {p.isMicrophoneEnabled ? <Mic size={14} /> : <MicOff size={14} opacity={.6} />}
-                  <span>{p.name || p.identity}{p.isLocal ? ' (Du)' : ''}{p.identity === s.meta?.leaderId ? ` · ${t('Leitung')}` : ''}</span>
-                </div>
-              ))}
+              {participants.map(p => {
+                const pLeader = isStudyLeader(s.meta, p.identity)
+                const primary = p.identity === s.meta?.leaderId
+                return (
+                  <div key={p.identity} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14 }}>
+                    {p.isMicrophoneEnabled ? <Mic size={14} /> : <MicOff size={14} opacity={.6} />}
+                    <span style={{ flex: 1 }}>{p.name || p.identity}{p.isLocal ? ' (Du)' : ''}{pLeader ? ` · ${t('Leitung')}` : ''}</span>
+                    {isLeader && !primary && (
+                      <button
+                        onClick={() => setStudyLeaders(pLeader ? (s.meta.leaderIds || []).filter(id => id !== p.identity) : [...(s.meta.leaderIds || []), p.identity])}
+                        aria-label={pLeader ? t('Leitung entziehen') : t('Zur Leitung machen')}
+                        title={pLeader ? t('Leitung entziehen') : t('Zur Leitung machen')}
+                        style={{ border: 'none', borderRadius: 999, padding: '4px 8px', cursor: 'pointer', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, background: pLeader ? '#3A5F8A' : '#26323f', color: '#fff' }}
+                      ><Crown size={12} /> {pLeader ? t('Entziehen') : t('Leitung')}</button>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
           {showChat && (
-            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '62%', background: '#0E151D', borderTop: '1px solid #26323f', borderRadius: '16px 16px 0 0', boxShadow: '0 -8px 24px rgba(0,0,0,.4)' }}>
-              <CallChatPanel roomId={roomId} />
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: chatFull ? '100%' : '62%', display: 'flex', flexDirection: 'column', background: '#0E151D', borderTop: '1px solid #26323f', borderRadius: chatFull ? 0 : '16px 16px 0 0', boxShadow: '0 -8px 24px rgba(0,0,0,.4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 4px 16px', flexShrink: 0 }}>
+                <span style={{ flex: 1, fontWeight: 600, fontSize: 15 }}>{t('Chat')}</span>
+                <button aria-label={chatFull ? t('Verkleinern') : t('Vergrößern')} onClick={() => setChatFull(v => !v)} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{chatFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+                <button aria-label={t('Schließen')} onClick={() => { setShowChat(false); setChatFull(false) }} style={{ width: 34, height: 34, borderRadius: 17, border: 'none', cursor: 'pointer', background: '#26323f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
+              </div>
+              <div style={{ flex: 1, minHeight: 0 }}><CallChatPanel roomId={roomId} /></div>
             </div>
           )}
         </div>
@@ -153,7 +171,7 @@ export default function CallRoom() {
 
       {connected && s.meta?.isStudy && passage && hiddenSeq !== passage.seq && (
         <StudyPassagePanel passage={passage} onClose={() => setHiddenSeq(passage.seq)}
-          onExpand={() => navigate(buildBibleLink(passage))} />
+          onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
 
       {isLeader && <StudyLeaderControls />}

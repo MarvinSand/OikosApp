@@ -9,9 +9,11 @@ import { supabase } from './supabase'
 const initial = {
   status: 'idle', // idle | connecting | connected
   roomId: null,
-  meta: null, // { name, kind, isStudy, leaderId, communityId }
+  meta: null, // { name, kind, isStudy, leaderId, leaderIds, communityId }
   passage: null, // { bibleId, book, chapter, verseStart?, verseEnd?, seq, own? }
   follow: true,
+  verseSync: false, // Leitung: ausgewählte Verse für alle mitsenden
+  syncedView: null, // { book, chapter, verses[], off?, seq } von der Leitung
   error: '',
   rev: 0,
 }
@@ -19,6 +21,7 @@ let state = initial
 let room = null
 let joinToken = 0
 let passageSeq = 0
+let viewSeq = 0
 const subs = new Set()
 const audioEls = new Map()
 
@@ -30,6 +33,11 @@ const subscribe = f => { subs.add(f); return () => subs.delete(f) }
 export const useCallSession = () => useSyncExternalStore(subscribe, () => state)
 export const getCallRoom = () => room
 
+// Haupt-Leiter oder weiterer Leiter
+export function isStudyLeader(meta, userId) {
+  return !!meta?.isStudy && !!userId && (meta.leaderId === userId || (meta.leaderIds || []).includes(userId))
+}
+
 function dropAudio() {
   audioEls.forEach(el => { el.remove() })
   audioEls.clear()
@@ -39,11 +47,11 @@ export async function joinCall(roomId) {
   if (state.roomId === roomId && (state.status === 'connected' || state.status === 'connecting')) return
   if (room) await leaveCall()
   const token = ++joinToken
-  emit({ status: 'connecting', roomId, meta: null, passage: null, error: '' })
+  emit({ status: 'connecting', roomId, meta: null, passage: null, verseSync: false, syncedView: null, error: '' })
   try {
     const [rowRes, tokRes] = await Promise.all([
       supabase.from('call_rooms')
-        .select('id, name, kind, is_study, leader_id, live_passage, community_id').eq('id', roomId).maybeSingle(),
+        .select('id, name, kind, is_study, leader_id, leader_ids, live_passage, community_id').eq('id', roomId).maybeSingle(),
       supabase.functions.invoke('livekit-token', { body: { roomId } }),
     ])
     const tok = tokRes.data
@@ -52,7 +60,7 @@ export async function joinCall(roomId) {
     const row = rowRes.data
     const meta = {
       name: row?.name || tok.roomName || '', kind: row?.kind || tok.kind || 'video',
-      isStudy: !!row?.is_study, leaderId: row?.leader_id || null, communityId: row?.community_id || null,
+      isStudy: !!row?.is_study, leaderId: row?.leader_id || null, leaderIds: row?.leader_ids || [], communityId: row?.community_id || null,
     }
 
     // livekit-client erst beim Beitreten laden (nicht im Start-Bundle)
@@ -86,13 +94,22 @@ export async function joinCall(roomId) {
       emit()
     })
     r.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
-      if (topic !== 'study-passage') return
-      // Nur die Stelle des Leiters übernehmen.
-      if (!state.meta?.leaderId || participant?.identity !== state.meta.leaderId) return
+      if (!topic?.startsWith('study-')) return
+      // Nur Nachrichten der Leitung (Haupt-Leiter oder ernannte Leiter) übernehmen.
+      if (!isStudyLeader(state.meta, participant?.identity)) return
       try {
         const p = JSON.parse(new TextDecoder().decode(payload))
-        if (typeof p?.book === 'string' && Number.isFinite(+p.chapter)) {
-          emit({ passage: { bibleId: p.bibleId || null, book: p.book, chapter: +p.chapter, verseStart: p.verseStart ?? null, verseEnd: p.verseEnd ?? null, seq: ++passageSeq } })
+        if (topic === 'study-passage') {
+          if (typeof p?.book === 'string' && Number.isFinite(+p.chapter)) {
+            emit({ passage: { bibleId: p.bibleId || null, book: p.book, chapter: +p.chapter, verseStart: p.verseStart ?? null, verseEnd: p.verseEnd ?? null, seq: ++passageSeq } })
+          }
+        } else if (topic === 'study-view') {
+          if (p?.off) emit({ syncedView: { off: true, seq: ++viewSeq } })
+          else if (typeof p?.book === 'string' && Number.isFinite(+p.chapter)) {
+            emit({ syncedView: { book: p.book, chapter: +p.chapter, verses: (Array.isArray(p.verses) ? p.verses : []).map(Number).filter(Number.isFinite), seq: ++viewSeq } })
+          }
+        } else if (topic === 'study-leaders' && Array.isArray(p?.leaderIds)) {
+          emit({ meta: { ...state.meta, leaderIds: p.leaderIds.filter(x => typeof x === 'string') } })
         }
       } catch { /* ungültige Nachricht ignorieren */ }
     })
@@ -149,5 +166,30 @@ export async function publishPassage({ bibleId, book, chapter, verseStart = null
   await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(p)), { reliable: true, topic: 'study-passage' })
   supabase.from('call_rooms').update({ live_passage: p }).eq('id', state.roomId).then(() => {})
   emit({ passage: { ...p, seq: ++passageSeq, own: true } })
+  return true
+}
+
+function sendStudyData(topic, payload) {
+  if (!room) return Promise.resolve()
+  return room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { reliable: true, topic }).catch(() => {})
+}
+
+// Leitung: ausgewählte Verse/Kapitel live an alle senden (nur wenn „Live teilen“ aktiv ist).
+export function setVerseSync(on) {
+  emit({ verseSync: !!on })
+  if (!on) sendStudyData('study-view', { off: true })
+}
+export function publishStudyView({ book, chapter, verses }) {
+  return sendStudyData('study-view', { book, chapter: +chapter, verses })
+}
+
+// Leitung: weitere Leiter ernennen/entziehen (speichert + sagt es allen im Raum).
+export async function setStudyLeaders(leaderIds) {
+  if (!state.roomId || !state.meta) return false
+  const ids = [...new Set(leaderIds)].filter(id => id !== state.meta.leaderId)
+  const { error } = await supabase.from('call_rooms').update({ leader_ids: ids }).eq('id', state.roomId)
+  if (error) return false
+  emit({ meta: { ...state.meta, leaderIds: ids } })
+  sendStudyData('study-leaders', { leaderIds: ids })
   return true
 }
