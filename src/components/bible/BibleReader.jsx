@@ -183,9 +183,19 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
   // Leitung teilt Verse live: Zuschauer (mit „Folgen“) sehen die ausgewählten Verse + Kapitel der Leitung.
   const [synced, setSynced] = useState(null) // { book, chapter, set } | null
   const sv = call.syncedView
+  const lastViewKeyRef = useRef('') // zuletzt gesendete/empfangene Live-Auswahl (verhindert Hin-und-her)
   useEffect(() => {
-    // Leitung ohne eigenes „Live“ sieht die Auswahl der anderen Leitung wie ein Zuschauer.
-    if (!sv || (isLeader && call.verseSync)) return
+    if (!sv) return
+    // Leitung mit eigenem „Live“: Auswahl der anderen Leitung wird zur gemeinsamen echten Auswahl.
+    if (isLeader && call.verseSync) {
+      if (sv.off) return
+      const key = `${sv.book}:${sv.chapter}:${[...sv.verses].sort((a, b) => a - b).join(',')}`
+      if (key === lastViewKeyRef.current) return
+      lastViewKeyRef.current = key
+      if (sv.book !== book || sv.chapter !== chapter) { userNavigatedRef.current = true; setBook(sv.book); setChapter(sv.chapter) }
+      setSelectedVerses(new Set(sv.verses))
+      return
+    }
     if (sv.off) { setSynced(null); return }
     if (!isLeader && !call.follow) return
     if (sv.book !== book || sv.chapter !== chapter) {
@@ -276,7 +286,10 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
   // Leitung mit aktivem „Live teilen“: Kapitel + ausgewählte Verse an alle senden.
   useEffect(() => {
     if (!isLeader || !call.verseSync) return
-    const id = setTimeout(() => publishStudyView({ book, chapter, verses: [...selectedVerses].sort((a, b) => a - b) }), 150)
+    const verses = [...selectedVerses].sort((a, b) => a - b)
+    const key = `${book}:${chapter}:${verses.join(',')}`
+    if (key === lastViewKeyRef.current) return
+    const id = setTimeout(() => { lastViewKeyRef.current = key; publishStudyView({ book, chapter, verses }) }, 150)
     return () => clearTimeout(id)
   }, [isLeader, call.verseSync, book, chapter, selectedVerses])
 
