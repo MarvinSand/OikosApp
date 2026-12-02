@@ -102,7 +102,7 @@ export function useWorldMap() {
           .select(`
             *,
             author:profiles!author_id(id, full_name, username, avatar_url),
-            participants:activity_participants(user_id, joined_at, profile:profiles!user_id(id, full_name, username, avatar_url, is_christian))
+            participants:activity_participants(user_id, joined_at, is_admin, profile:profiles!user_id(id, full_name, username, avatar_url, is_christian))
           `)
           .or(`expires_at.is.null,expires_at.gt.${now}`)
           .order('created_at', { ascending: false })
@@ -187,7 +187,7 @@ export function useWorldMap() {
       .select(`
         *,
         author:profiles!author_id(id, full_name, username, avatar_url),
-        participants:activity_participants(user_id, joined_at, profile:profiles!user_id(id, full_name, username, avatar_url, is_christian))
+        participants:activity_participants(user_id, joined_at, is_admin, profile:profiles!user_id(id, full_name, username, avatar_url, is_christian))
       `)
       .single()
     if (!error && act) {
@@ -279,7 +279,6 @@ export function useWorldMap() {
       .from('world_map_activities')
       .update(patch)
       .eq('id', activityId)
-      .eq('author_id', user.id)
       .select('*, author:profiles!author_id(id, full_name, username, avatar_url)')
       .single()
     if (!error && data) {
@@ -287,6 +286,17 @@ export function useWorldMap() {
       setActivities(prev => prev.map(a => a.id === activityId ? { ...a, ...data } : a))
     }
     return { data, error }
+  }
+
+  // Ersteller macht Teilnehmer zu Event-Admins (dürfen bearbeiten) oder nimmt es zurück
+  async function setActivityAdmin(activityId, userId, isAdmin) {
+    const { error } = await supabase.rpc('set_activity_admin', { p_activity_id: activityId, p_user_id: userId, p_admin: isAdmin })
+    if (!error) {
+      setActivities(prev => prev.map(a => a.id !== activityId ? a : {
+        ...a, participants: (a.participants || []).map(p => p.user_id === userId ? { ...p, is_admin: isAdmin } : p),
+      }))
+    }
+    return { error }
   }
 
   async function updateLocationVisibility(showOnMap) {
@@ -338,6 +348,7 @@ export function useWorldMap() {
     leaveActivity,
     deleteActivity,
     updateActivity,
+    setActivityAdmin,
     updateLocationVisibility,
     updateLocationSettings,
     myActivities,
