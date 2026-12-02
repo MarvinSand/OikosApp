@@ -34,6 +34,8 @@ export const useCallSession = () => useSyncExternalStore(subscribe, () => state)
 export const getCallRoom = () => room
 
 // Haupt-Leiter oder weiterer Leiter
+const nums = a => (Array.isArray(a) ? a : []).map(Number).filter(Number.isFinite)
+
 export function isStudyLeader(meta, userId) {
   return !!meta?.isStudy && !!userId && (meta.leaderId === userId || (meta.leaderIds || []).includes(userId))
 }
@@ -106,7 +108,7 @@ export async function joinCall(roomId) {
         } else if (topic === 'study-view') {
           if (p?.off) emit({ syncedView: { off: true, seq: ++viewSeq } })
           else if (typeof p?.book === 'string' && Number.isFinite(+p.chapter)) {
-            emit({ syncedView: { book: p.book, chapter: +p.chapter, verses: (Array.isArray(p.verses) ? p.verses : []).map(Number).filter(Number.isFinite), seq: ++viewSeq } })
+            emit({ syncedView: { book: p.book, chapter: +p.chapter, verses: nums(p.verses), added: nums(p.added), removed: nums(p.removed), seq: ++viewSeq } })
           }
         } else if (topic === 'study-leaders' && Array.isArray(p?.leaderIds)) {
           emit({ meta: { ...state.meta, leaderIds: p.leaderIds.filter(x => typeof x === 'string') } })
@@ -125,7 +127,6 @@ export async function joinCall(roomId) {
     await r.connect(tok.url, tok.token)
     if (token !== joinToken) { r.disconnect(); return }
     await r.localParticipant.setMicrophoneEnabled(true).catch(() => {})
-    if (meta.kind !== 'audio') await r.localParticipant.setCameraEnabled(true).catch(() => {})
     // Spät Beigetretene sehen die aktuelle Stelle (ohne automatisches Springen, seq 0).
     const live = row?.live_passage
     emit({ status: 'connected', passage: live?.book ? { ...live, seq: 0 } : null })
@@ -179,8 +180,8 @@ export function setVerseSync(on) {
   emit({ verseSync: !!on })
   if (!on) sendStudyData('study-view', { off: true })
 }
-export function publishStudyView({ book, chapter, verses }) {
-  return sendStudyData('study-view', { book, chapter: +chapter, verses })
+export function publishStudyView({ book, chapter, verses, added = [], removed = [] }) {
+  return sendStudyData('study-view', { book, chapter: +chapter, verses, added, removed })
 }
 
 // Leitung: weitere Leiter ernennen/entziehen (speichert + sagt es allen im Raum).
