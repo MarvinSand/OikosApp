@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, Plus, Trash2, Video, Radio, Globe, Users } from 'lucide-react'
+import { CalendarDays, Plus, Trash2, Pencil, Video, Radio, Globe, Users } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useCommunities } from '../../hooks/useCommunities'
 import { useCallSession } from '../../lib/callSession'
 import { nextStudyDate, isStudyLive, formatStudyDate } from '../../lib/studySchedule'
 import { formatRecurrenceLabel } from '../../lib/recurrence'
-import StudyScheduleEditor, { emptySchedule, scheduleInvalid, scheduleToRow } from './StudyScheduleEditor'
+import StudyScheduleEditor, { emptySchedule, scheduleInvalid, scheduleToRow, rowToSchedule } from './StudyScheduleEditor'
 import { useT } from '../../i18n'
 
 // Tab „Bibelstudium“ im Bibel-Tab: Räume mit Terminen (wie Events), Leitung und Raumchat.
@@ -23,6 +23,7 @@ export default function BibleStudiesPanel() {
   const [studies, setStudies] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [editId, setEditId] = useState(null)
   const [form, setForm] = useState({ name: '', description: '', communityId: '', visibility: 'community', withDate: true })
   const [sched, setSched] = useState(emptySchedule)
   const [busy, setBusy] = useState(false)
@@ -34,12 +35,39 @@ export default function BibleStudiesPanel() {
   }, [])
   useEffect(() => { load() }, [load])
 
+  // Anwesenheit (wer ist gerade im Raum) – alle 20 s, nur bei sichtbarem Tab
+  const [presence, setPresence] = useState({})
+  const idsKey = studies.map(x => x.id).join(',')
+  useEffect(() => {
+    if (!idsKey) return
+    let stop = false
+    const poll = async () => {
+      if (document.hidden) return
+      const { data } = await supabase.functions.invoke('livekit-token', { body: { rooms: idsKey.split(',') } })
+      if (!stop && data?.presence) setPresence(data.presence)
+    }
+    poll()
+    const iv = setInterval(poll, 20000)
+    return () => { stop = true; clearInterval(iv) }
+  }, [idsKey])
+
   const sorted = useMemo(() => {
     const now = new Date()
     return studies.map(s => ({ ...s, next: nextStudyDate(s, now) }))
       .sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity))
   }, [studies])
 
+  function startEdit(s) {
+    setEditId(s.id)
+    setForm({ name: s.name, description: s.description || '', communityId: s.community_id || '', visibility: s.visibility === 'public' ? 'public' : 'community', withDate: !!s.starts_at })
+    setSched(rowToSchedule(s))
+    setCreating(true)
+    window.scrollTo?.(0, 0)
+  }
+  function closeForm() {
+    setCreating(false); setEditId(null)
+    setForm({ name: '', description: '', communityId: '', visibility: 'community', withDate: true }); setSched(emptySchedule())
+  }
   async function create(e) {
     e.preventDefault()
     const isPublic = form.visibility === 'public' || myCommunities.length === 0
@@ -47,13 +75,24 @@ export default function BibleStudiesPanel() {
     if (!form.name.trim() || (!isPublic && !communityId) || busy) return
     if (form.withDate && scheduleInvalid(sched)) return
     setBusy(true)
+    if (editId) {
+      const clear = { starts_at: null, ends_at: null, recurrence_freq: null, recurrence_interval: null, recurrence_weekdays: null, recurrence_end_date: null, recurrence_dates: null, schedule_weekday: null, schedule_time: null }
+      const { error: err } = await supabase.from('call_rooms').update({
+        community_id: communityId, visibility: isPublic ? 'public' : 'community', name: form.name.trim().slice(0, 60),
+        description: form.description.trim() || null,
+        ...(form.withDate ? { ...clear, ...scheduleToRow(sched) } : clear),
+      }).eq('id', editId)
+      setBusy(false)
+      if (!err) { closeForm(); load() }
+      return
+    }
     const { error } = await supabase.from('call_rooms').insert({
       community_id: communityId, visibility: isPublic ? 'public' : 'community', name: form.name.trim().slice(0, 60), kind: 'video', created_by: user.id,
       is_study: true, leader_id: user.id, description: form.description.trim() || null,
       ...(form.withDate ? scheduleToRow(sched) : {}),
     })
     setBusy(false)
-    if (!error) { setCreating(false); setForm(f => ({ ...f, name: '', description: '' })); setSched(emptySchedule()); load() }
+    if (!error) { closeForm(); load() }
   }
   async function remove(id) {
     await supabase.from('call_rooms').delete().eq('id', id)
@@ -66,7 +105,7 @@ export default function BibleStudiesPanel() {
   return (
     <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {!creating && (
-        <button onClick={() => setCreating(true)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px', borderRadius: 14, border: 'none', cursor: 'pointer', background: '#3A5F8A', color: '#fff', fontWeight: 600 }}>
+        <button onClick={() => { setEditId(null); setCreating(true) }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px', borderRadius: 14, border: 'none', cursor: 'pointer', background: '#3A5F8A', color: '#fff', fontWeight: 600 }}>
           <Plus size={18} /> {t('Bibelstudium erstellen')}
         </button>
       )}
@@ -102,8 +141,8 @@ export default function BibleStudiesPanel() {
           {form.withDate && <StudyScheduleEditor value={sched} onChange={setSched} />}
           <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>{t('Du bist die Leitung und steuerst die Bibelstelle für alle.')}</div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={() => setCreating(false)} style={{ flex: 1, padding: 10, borderRadius: 12, border: '1px solid var(--color-border)', background: 'none', color: 'var(--color-text)', cursor: 'pointer' }}>{t('Abbrechen')}</button>
-            <button type="submit" disabled={!form.name.trim() || busy || (form.withDate && scheduleInvalid(sched))} style={{ flex: 1, padding: 10, borderRadius: 12, border: 'none', background: '#3A5F8A', color: '#fff', cursor: 'pointer', opacity: form.name.trim() && !(form.withDate && scheduleInvalid(sched)) ? 1 : .5 }}>{t('Erstellen')}</button>
+            <button type="button" onClick={closeForm} style={{ flex: 1, padding: 10, borderRadius: 12, border: '1px solid var(--color-border)', background: 'none', color: 'var(--color-text)', cursor: 'pointer' }}>{t('Abbrechen')}</button>
+            <button type="submit" disabled={!form.name.trim() || busy || (form.withDate && scheduleInvalid(sched))} style={{ flex: 1, padding: 10, borderRadius: 12, border: 'none', background: '#3A5F8A', color: '#fff', cursor: 'pointer', opacity: form.name.trim() && !(form.withDate && scheduleInvalid(sched)) ? 1 : .5 }}>{editId ? t('Speichern') : t('Erstellen')}</button>
           </div>
         </form>
       )}
@@ -131,7 +170,28 @@ export default function BibleStudiesPanel() {
                     : s.next ? `${t('Nächster Termin')}: ${formatStudyDate(s.next, lang)}` : t('Kein fester Termin')}
                 </div>
                 {formatRecurrenceLabel(s) && <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>{formatRecurrenceLabel(s)}</div>}
+                {(presence[s.id] || []).length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#2E8B57', marginBottom: 4 }}>
+                      {presence[s.id].length} {t('im Raum')}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {presence[s.id].slice(0, 12).map(p => (
+                        <div key={p.identity} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'var(--color-bg-secondary)', borderRadius: 14, padding: '2px 8px 2px 2px', maxWidth: '100%' }}>
+                          {p.avatar
+                            ? <img src={p.avatar} alt="" style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }} />
+                            : <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#3A5F8A', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{(p.name || '?').trim().charAt(0).toUpperCase()}</div>}
+                          <span style={{ fontSize: 12, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span>
+                        </div>
+                      ))}
+                      {presence[s.id].length > 12 && <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', alignSelf: 'center' }}>+{presence[s.id].length - 12}</span>}
+                    </div>
+                  </div>
+                )}
               </div>
+              {(s.leader_id === user?.id || s.created_by === user?.id) && (
+                <button aria-label={t('Bearbeiten')} onClick={() => startEdit(s)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)' }}><Pencil size={18} /></button>
+              )}
               {(s.leader_id === user?.id || s.created_by === user?.id) && (
                 <button aria-label={t('Löschen')} onClick={() => remove(s.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)' }}><Trash2 size={18} /></button>
               )}

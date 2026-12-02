@@ -23,7 +23,7 @@ function initials(name = '') {
 }
 
 // Audio spielt callSession.js – hier nur das Video.
-function Tile({ p, showVideo, onClick }) {
+function Tile({ p, showVideo, onClick, big }) {
   const videoRef = useRef(null)
   const camPub = p.getTrackPublication(Track.Source.Camera)
   const micPub = p.getTrackPublication(Track.Source.Microphone)
@@ -39,13 +39,13 @@ function Tile({ p, showVideo, onClick }) {
   const muted = !micPub || micPub.isMuted
   return (
     <div onClick={onClick} style={{
-      position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#243245', border: '1px solid #3a4b60', minHeight: 120, cursor: onClick ? 'pointer' : 'default',
-      aspectRatio: '4 / 3', outline: p.isSpeaking ? '3px solid #6FA8DC' : 'none',
+      position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#243245', border: '1px solid #3a4b60', minHeight: big ? 0 : 120, cursor: onClick ? 'pointer' : 'default',
+      ...(big ? { width: '100%', height: '100%' } : { aspectRatio: '4 / 3' }), outline: p.isSpeaking ? '3px solid #6FA8DC' : 'none',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
       {camTrack
-        ? <video ref={videoRef} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: p.isLocal ? 'scaleX(-1)' : 'none' }} />
-        : <div style={{ width: 64, height: 64, borderRadius: 32, background: '#3A5F8A', color: '#fff', fontWeight: 700, fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(p.name || p.identity)}</div>}
+        ? <video ref={videoRef} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: big ? 'contain' : 'cover', transform: p.isLocal ? 'scaleX(-1)' : 'none' }} />
+        : <div style={{ width: big ? 110 : 64, height: big ? 110 : 64, borderRadius: 60, background: '#3A5F8A', color: '#fff', fontWeight: 700, fontSize: big ? 38 : 22, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(p.name || p.identity)}</div>}
       <div style={{ position: 'absolute', left: 8, bottom: 8, right: 8, display: 'flex', alignItems: 'center', gap: 6, color: '#fff', fontSize: 12, textShadow: '0 1px 3px rgba(0,0,0,.7)' }}>
         {muted && <MicOff size={14} />}
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name || p.identity}{p.isLocal ? ' (Du)' : ''}</span>
@@ -78,15 +78,26 @@ export default function CallRoom() {
 
   const room = getCallRoom()
   const connected = s.status === 'connected' && room && s.roomId === roomId
-  const participants = connected ? [room.localParticipant, ...room.remoteParticipants.values()] : []
+  const allParticipants = connected ? [room.localParticipant, ...room.remoteParticipants.values()] : []
+  // Hauptraum zeigt nur, wer nicht in eine Gruppe eingeteilt ist; die Gruppen stehen separat darunter.
+  const assigned = new Set((s.breakout?.groups || []).flatMap(g => g.members))
+  const participants = s.breakout && !s.myGroup ? allParticipants.filter(p => !assigned.has(p.identity)) : allParticipants
   const mic = connected && room.localParticipant.isMicrophoneEnabled
   const cam = connected && room.localParticipant.isCameraEnabled
 
-  const ordered = useMemo(() => {
+  const speakerRef = useRef(null)
+  const ordered0 = useMemo(() => {
     const score = p => (p.isSpeaking ? 4 : 0) + (p.isCameraEnabled ? 2 : 0) + (p.isLocal ? 1 : 0)
     return [...participants].sort((a, b) => score(b) - score(a) || (b.lastSpokeAt || 0) - (a.lastSpokeAt || 0))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [participants.map(p => `${p.identity}:${p.isSpeaking}:${p.isCameraEnabled}`).join('|')])
+  // Sprecheransicht wie bei Zoom: wer zuletzt gesprochen hat, wird groß gezeigt.
+  const talking = participants.find(p => p.isSpeaking && !p.isLocal) || participants.find(p => p.isSpeaking)
+  if (talking) speakerRef.current = talking.identity
+  const main = participants.length > 1
+    ? (participants.find(p => p.identity === speakerRef.current) || participants.find(p => !p.isLocal) || participants[0])
+    : null
+  const ordered = main ? [main, ...ordered0.filter(p => p.identity !== main.identity)] : ordered0
   const videoIds = new Set(ordered.filter(p => p.isCameraEnabled).slice(0, MAX_VISIBLE_VIDEOS).map(p => p.identity))
 
   useEffect(() => {
@@ -139,7 +150,7 @@ export default function CallRoom() {
           </button>
         )}
         <button onClick={() => setShowList(v => !v)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
-          <Users size={18} /> {participants.length}
+          <Users size={18} /> {allParticipants.length}
         </button>
       </div>
 
@@ -153,15 +164,29 @@ export default function CallRoom() {
       )}
       {connected && (
         <div data-resize-parent style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-          <div style={{ height: '100%', overflowY: 'auto', padding: 12 }}>
-            <div style={{ display: 'grid', gap: 12, alignContent: 'start', margin: '0 auto', maxWidth: 1100,
-              gridTemplateColumns: ordered.length <= 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 170px), 1fr))' }}>
-              {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} onClick={p.isLocal ? undefined : () => setPerson(p)} />)}
+          {main ? (
+            <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 10, padding: 12 }}>
+              <div style={{ flex: 1, minHeight: 0 }}>
+                <Tile p={main} big showVideo={videoIds.has(main.identity)} onClick={main.isLocal ? undefined : () => setPerson(main)} />
+              </div>
+              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', flexShrink: 0, paddingBottom: 2 }}>
+                {ordered.slice(1).map(p => (
+                  <div key={p.identity} style={{ width: 120, flexShrink: 0 }}>
+                    <Tile p={p} showVideo={videoIds.has(p.identity)} onClick={p.isLocal ? undefined : () => setPerson(p)} />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div style={{ height: '100%', overflowY: 'auto', padding: 12 }}>
+              <div style={{ margin: '0 auto', maxWidth: 1100 }}>
+                {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} />)}
+              </div>
+            </div>
+          )}
           {showList && (
             <div style={{ position: 'absolute', top: 4, right: 12, background: '#1c2733', borderRadius: 12, padding: 12, minWidth: 180, maxHeight: '50%', overflowY: 'auto', boxShadow: '0 6px 24px rgba(0,0,0,.5)' }}>
-              {participants.map(p => {
+              {allParticipants.map(p => {
                 const pLeader = isStudyLeader(s.meta, p.identity)
                 const primary = p.identity === s.meta?.leaderId
                 return (
@@ -200,6 +225,16 @@ export default function CallRoom() {
           onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
 
+      {connected && s.breakout && !s.myGroup && (
+        <div style={{ flexShrink: 0, maxHeight: 110, overflowY: 'auto', padding: '6px 16px', background: '#16212c', borderTop: '1px solid #26323f', fontSize: 12 }}>
+          {s.breakout.groups.filter(g => g.members.length > 0).map(g => (
+            <div key={g.id} style={{ padding: '2px 0' }}>
+              <b>{t('Gruppe')} {Number(g.id.slice(1))}:</b>{' '}
+              <span style={{ opacity: .8 }}>{g.members.map(id => allParticipants.find(p => p.identity === id)?.name || '…').join(', ')}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {s.myGroup && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: '#3A5F8A', fontSize: 13 }}>
           <span style={{ flex: 1 }}>{t('Gruppe')} {Number(String(s.myGroup).slice(1))}</span>

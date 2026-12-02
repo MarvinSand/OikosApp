@@ -33,7 +33,40 @@ Deno.serve(async (req) => {
   const userId = await getUserId(req)
   if (!userId) return json({ error: 'unauthorized' }, 401)
 
-  const { roomId, breakout } = await req.json().catch(() => ({}))
+  const { roomId, breakout, rooms } = await req.json().catch(() => ({}))
+
+  // Anwesenheit: wer ist gerade in den Räumen (Vorschau vor dem Beitritt)
+  if (Array.isArray(rooms)) {
+    const ids = rooms.filter((r) => typeof r === 'string' && /^[0-9a-f-]{36}$/i.test(r)).slice(0, 20)
+    const db0 = serviceClient()
+    const { data: rs } = await db0.from('call_rooms').select('id, community_id, visibility').in('id', ids)
+    const { data: ms } = await db0.from('community_members').select('community_id').eq('user_id', userId)
+    const mine = new Set((ms || []).map((m: { community_id: string }) => m.community_id))
+    const allowed = (rs || []).filter((r: { visibility: string; community_id: string | null }) =>
+      r.visibility === 'public' || (r.community_id && mine.has(r.community_id)))
+    const host = url.replace(/^wss?:/, 'https:').replace(/\/$/, '')
+    const out: Record<string, { identity: string; name: string; avatar: string | null }[]> = {}
+    const nowS = Math.floor(Date.now() / 1000)
+    await Promise.all(allowed.map(async (r: { id: string }) => {
+      out[r.id] = []
+      try {
+        const adm = await signJwt({ iss: apiKey, sub: 'oikos-presence', nbf: nowS - 10, exp: nowS + 60,
+          video: { roomAdmin: true, roomList: true, room: r.id } }, apiSecret)
+        const res = await fetch(`${host}/twirp/livekit.RoomService/ListParticipants`, {
+          method: 'POST', headers: { Authorization: `Bearer ${adm}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room: r.id }),
+        })
+        if (!res.ok) return
+        const j = await res.json()
+        out[r.id] = (j.participants || []).map((p: { identity: string; name?: string; metadata?: string }) => {
+          let avatar: string | null = null
+          try { avatar = JSON.parse(p.metadata || '{}').avatar || null } catch { /* ignore */ }
+          return { identity: p.identity, name: p.name || '', avatar }
+        })
+      } catch { /* leer lassen */ }
+    }))
+    return json({ presence: out })
+  }
   if (typeof roomId !== 'string' || !/^[0-9a-f-]{36}$/i.test(roomId)) return json({ error: 'bad_room' }, 400)
 
   if (breakout != null && !/^b[1-9]$/.test(String(breakout))) return json({ error: 'bad_breakout' }, 400)
