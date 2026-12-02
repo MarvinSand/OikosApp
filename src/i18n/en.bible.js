@@ -137,4 +137,11 @@ export default {
   'Gruppen starten': 'Start groups',
   'Personen verschieben': 'Move people',
   'Übernehmen': 'Apply',
+  'Stelle für alle ausblenden': 'Hide passage for everyone',
+  'Stelle für alle einblenden': 'Show passage for everyone',
+  'Profil anzeigen': 'View profile',
+  'Nachricht schreiben': 'Send message',
+  'Diese Person nimmt Nachrichten nur von Geschwistern an': 'This person only accepts messages from siblings',
+  'Chat nicht möglich': 'Chat not possible',
+  'Fehler beim Öffnen des Chats': 'Could not open chat',
 }
