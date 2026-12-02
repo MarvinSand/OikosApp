@@ -105,4 +105,5 @@ export default {
   'Nur Audio': 'Audio only',
   'Noch keine Räume': 'No rooms yet',
   'Start *': 'Start *',
+  'Bibel groß': 'Bible fullscreen',
 }

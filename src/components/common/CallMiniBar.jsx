@@ -21,8 +21,13 @@ export default function CallMiniBar() {
     if (!p || !p.seq || p.seq === lastSeq.current) return
     lastSeq.current = p.seq
     if (!p.own && !s.follow) return
-    if (!p.own) showToast(`${t('Leitung öffnet')}: ${formatReferenceLabel({ book: p.book, chapter: p.chapter, verseStart: p.verseStart, verseEnd: p.verseEnd })}`)
-    navigate(buildBibleLink(p))
+    // Im Raum zeigt CallRoom die Stelle selbst (unten, Meeting bleibt sichtbar).
+    if (pathname.startsWith('/call/')) return
+    const inBible = pathname.startsWith('/bible')
+    if (p.own) { if (inBible) navigate(buildBibleLink(p)); return }
+    showToast(`${t('Leitung öffnet')}: ${formatReferenceLabel({ book: p.book, chapter: p.chapter, verseStart: p.verseStart, verseEnd: p.verseEnd })}`)
+    // Wer gerade liest, bleibt im Bibel-Vollbild; sonst zurück zum Raum mit eingeblendeter Stelle.
+    navigate(inBible ? buildBibleLink(p) : `/call/${s.roomId}`)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.passage?.seq])
 

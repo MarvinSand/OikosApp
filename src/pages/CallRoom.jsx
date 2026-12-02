@@ -7,9 +7,10 @@ import { useT } from '../i18n'
 import {
   useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam,
 } from '../lib/callSession'
-import { formatReferenceLabel, buildBibleLink } from '../lib/bibleLink'
+import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
 import StudyLeaderControls from '../components/bible/StudyLeaderControls'
+import StudyPassagePanel from '../components/bible/StudyPassagePanel'
 
 // Max. gleichzeitig abonnierte Videos (Rest: nur Audio + Namenskachel).
 const MAX_VISIBLE_VIDEOS = 6
@@ -58,6 +59,7 @@ export default function CallRoom() {
   const s = useCallSession()
   const [showList, setShowList] = useState(false)
   const [showChat, setShowChat] = useState(false)
+  const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
   const startedRef = useRef(false)
 
   useEffect(() => { joinCall(roomId) }, [roomId])
@@ -109,18 +111,13 @@ export default function CallRoom() {
     }}>
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontFamily: 'Lora, serif', fontWeight: 600, fontSize: 16, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.meta?.name || t('Raum')}</span>
+        {s.meta?.isStudy && passage && hiddenSeq === passage.seq && (
+          <button aria-label={t('Aktuelle Stelle')} onClick={() => setHiddenSeq(null)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}><BookOpen size={18} /></button>
+        )}
         <button onClick={() => setShowList(v => !v)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
           <Users size={18} /> {participants.length}
         </button>
       </div>
-
-      {s.meta?.isStudy && passage && (
-        <button onClick={() => navigate(buildBibleLink(passage))}
-          style={{ margin: '0 12px 6px', padding: '8px 12px', borderRadius: 12, border: 'none', background: '#1c2733', color: '#fff', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
-          <BookOpen size={16} /> <span style={{ flex: 1, textAlign: 'left' }}>{t('Aktuelle Stelle')}: {formatReferenceLabel({ book: passage.book, chapter: passage.chapter, verseStart: passage.verseStart, verseEnd: passage.verseEnd })}</span>
-          <span style={{ opacity: .7 }}>{t('Öffnen')}</span>
-        </button>
-      )}
 
       {s.status === 'connecting' && <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t('Verbinde …')}</div>}
       {s.status === 'idle' && s.error && (
@@ -152,6 +149,11 @@ export default function CallRoom() {
             </div>
           )}
         </div>
+      )}
+
+      {connected && s.meta?.isStudy && passage && hiddenSeq !== passage.seq && (
+        <StudyPassagePanel passage={passage} onClose={() => setHiddenSeq(passage.seq)}
+          onExpand={() => navigate(buildBibleLink(passage))} />
       )}
 
       {isLeader && <StudyLeaderControls />}
