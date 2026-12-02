@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Track } from 'livekit-client'
-import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen, Maximize2, Minimize2, X, Crown, LayoutGrid } from 'lucide-react'
+import { Mic, MicOff, Video, VideoOff, PhoneOff, SwitchCamera, Users, MessageCircle, BookOpen, Maximize2, Minimize2, X, Crown, LayoutGrid, Eye, EyeOff, User, Send } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
+import { supabase } from '../lib/supabase'
 import { useT } from '../i18n'
 import {
-  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam, isStudyLeader, setStudyLeaders, isRoomHost, leaveBreakout,
+  useCallSession, getCallRoom, joinCall, leaveCall, toggleMic, toggleCam, isStudyLeader, setStudyLeaders, isRoomHost, leaveBreakout, setPassageOpen,
 } from '../lib/callSession'
 import { buildBibleLink } from '../lib/bibleLink'
 import CallChatPanel from '../components/community/CallChatPanel'
@@ -22,7 +23,7 @@ function initials(name = '') {
 }
 
 // Audio spielt callSession.js – hier nur das Video.
-function Tile({ p, showVideo }) {
+function Tile({ p, showVideo, onClick }) {
   const videoRef = useRef(null)
   const camPub = p.getTrackPublication(Track.Source.Camera)
   const micPub = p.getTrackPublication(Track.Source.Microphone)
@@ -37,8 +38,8 @@ function Tile({ p, showVideo }) {
 
   const muted = !micPub || micPub.isMuted
   return (
-    <div style={{
-      position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#1c2733', minHeight: 120,
+    <div onClick={onClick} style={{
+      position: 'relative', borderRadius: 16, overflow: 'hidden', background: '#243245', border: '1px solid #3a4b60', minHeight: 120, cursor: onClick ? 'pointer' : 'default',
       aspectRatio: '4 / 3', outline: p.isSpeaking ? '3px solid #6FA8DC' : 'none',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
@@ -62,6 +63,7 @@ export default function CallRoom() {
   const [showList, setShowList] = useState(false)
   const [showChat, setShowChat] = useState(false)
   const [showBreak, setShowBreak] = useState(false)
+  const [person, setPerson] = useState(null)
   const [chatH, setChatH] = useState(0.62)
   const [passH, setPassH] = useState(0.56)
   const [hiddenSeq, setHiddenSeq] = useState(null) // Stelle (seq) vom Nutzer geschlossen
@@ -100,6 +102,17 @@ export default function CallRoom() {
     const cur = pub?.track?.mediaStreamTrack?.getSettings?.().facingMode
     await pub?.videoTrack?.restartTrack({ facingMode: cur === 'environment' ? 'user' : 'environment' }).catch(() => {})
   }
+  async function messagePerson(id) {
+    try {
+      const { data: convId, error } = await supabase.rpc('start_direct_chat', { other_user_id: id })
+      if (error) throw error
+      setPerson(null)
+      navigate(`/chat/${convId}`)
+    } catch (e) {
+      const m = e?.message || ''
+      alert(m.includes('dm_restricted') ? t('Diese Person nimmt Nachrichten nur von Geschwistern an') : m.includes('user_blocked') ? t('Chat nicht möglich') : t('Fehler beim Öffnen des Chats'))
+    }
+  }
   async function hangUp() { await leaveCall(); navigate(-1) }
 
   const isLeader = connected && isStudyLeader(s.meta, user?.id)
@@ -116,8 +129,14 @@ export default function CallRoom() {
     }}>
       <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontFamily: 'Lora, serif', fontWeight: 600, fontSize: 16, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.meta?.name || t('Raum')}</span>
-        {s.meta?.isStudy && passage && hiddenSeq === passage.seq && (
+        {s.meta?.isStudy && passage && s.passageOpen !== false && hiddenSeq === passage.seq && (
           <button aria-label={t('Aktuelle Stelle')} onClick={() => setHiddenSeq(null)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}><BookOpen size={18} /></button>
+        )}
+        {s.meta?.isStudy && isLeader && (
+          <button aria-label={s.passageOpen ? t('Stelle für alle ausblenden') : t('Stelle für alle einblenden')} title={s.passageOpen ? t('Stelle für alle ausblenden') : t('Stelle für alle einblenden')}
+            onClick={() => setPassageOpen(!s.passageOpen)} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
+            {s.passageOpen ? <Eye size={18} /> : <EyeOff size={18} />}
+          </button>
         )}
         <button onClick={() => setShowList(v => !v)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', gap: 4, alignItems: 'center', cursor: 'pointer' }}>
           <Users size={18} /> {participants.length}
@@ -134,9 +153,11 @@ export default function CallRoom() {
       )}
       {connected && (
         <div data-resize-parent style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-          <div style={{ height: '100%', overflowY: 'auto', padding: 12, display: 'grid', gap: 10, alignContent: 'start',
-            gridTemplateColumns: ordered.length <= 1 ? '1fr' : 'repeat(2, minmax(0, 1fr))' }}>
-            {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} />)}
+          <div style={{ height: '100%', overflowY: 'auto', padding: 12 }}>
+            <div style={{ display: 'grid', gap: 12, alignContent: 'start', margin: '0 auto', maxWidth: 1100,
+              gridTemplateColumns: ordered.length <= 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 170px), 1fr))' }}>
+              {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} onClick={p.isLocal ? undefined : () => setPerson(p)} />)}
+            </div>
           </div>
           {showList && (
             <div style={{ position: 'absolute', top: 4, right: 12, background: '#1c2733', borderRadius: 12, padding: 12, minWidth: 180, maxHeight: '50%', overflowY: 'auto', boxShadow: '0 6px 24px rgba(0,0,0,.5)' }}>
@@ -174,7 +195,7 @@ export default function CallRoom() {
         </div>
       )}
 
-      {connected && s.meta?.isStudy && passage && hiddenSeq !== passage.seq && (
+      {connected && s.meta?.isStudy && passage && s.passageOpen !== false && hiddenSeq !== passage.seq && (
         <StudyPassagePanel passage={passage} height={passH} onHeight={setPassH} onClose={() => setHiddenSeq(passage.seq)}
           onExpand={pos => navigate(buildBibleLink(pos || passage))} />
       )}
@@ -183,6 +204,15 @@ export default function CallRoom() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px', background: '#3A5F8A', fontSize: 13 }}>
           <span style={{ flex: 1 }}>{t('Gruppe')} {Number(String(s.myGroup).slice(1))}</span>
           <button onClick={() => leaveBreakout()} style={{ border: 'none', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', background: '#0E151D', color: '#fff', fontSize: 12 }}>{t('Zurück zum Hauptraum')}</button>
+        </div>
+      )}
+      {person && (
+        <div onClick={() => setPerson(null)} style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, background: '#1c2733', borderRadius: '16px 16px 0 0', padding: '16px 16px calc(16px + env(safe-area-inset-bottom))' }}>
+            <div style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>{person.name || person.identity}</div>
+            <button onClick={() => { const id = person.identity; setPerson(null); navigate(`/user/${id}`) }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: 12, border: 'none', borderRadius: 12, background: '#26323f', color: '#fff', cursor: 'pointer', fontSize: 15, marginBottom: 8 }}><User size={18} /> {t('Profil anzeigen')}</button>
+            <button onClick={() => messagePerson(person.identity)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: 12, border: 'none', borderRadius: 12, background: '#3A5F8A', color: '#fff', cursor: 'pointer', fontSize: 15 }}><Send size={18} /> {t('Nachricht schreiben')}</button>
+          </div>
         </div>
       )}
       {showBreak && connected && <BreakoutPanel breakout={s.breakout} myGroup={s.myGroup} onClose={() => setShowBreak(false)} />}

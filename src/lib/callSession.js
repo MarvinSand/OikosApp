@@ -14,6 +14,7 @@ const initial = {
   follow: true,
   breakout: null, // { groups: [{ id, members[] }] } solange Gruppenräume laufen
   myGroup: null, // Gruppen-ID, in der ich gerade bin (null = Hauptraum)
+  passageOpen: true, // Leitung: Bibelstelle für alle ein-/ausblenden
   verseSync: false, // Leitung: ausgewählte Verse für alle mitsenden
   syncedView: null, // { book, chapter, verses[], off?, seq } von der Leitung
   error: '',
@@ -106,7 +107,7 @@ export async function joinCall(roomId) {
   if (state.roomId === roomId && (state.status === 'connected' || state.status === 'connecting')) return
   if (room) await leaveCall()
   const token = ++joinToken
-  emit({ status: 'connecting', roomId, meta: null, passage: null, verseSync: false, syncedView: null, error: '' })
+  emit({ status: 'connecting', roomId, meta: null, passage: null, passageOpen: true, verseSync: false, syncedView: null, error: '' })
   try {
     const [rowRes, tokRes] = await Promise.all([
       supabase.from('call_rooms')
@@ -129,6 +130,9 @@ export async function joinCall(roomId) {
     wireMedia(r, RoomEvent, 'main')
     // Host: Spät/neu Verbundene, die zuvor einer Gruppe zugeteilt waren, wieder zuweisen.
     r.on(RoomEvent.ParticipantConnected, p => {
+      if (state.passageOpen === false && isStudyLeader(state.meta, r.localParticipant.identity)) {
+        r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ open: false })), { reliable: true, topic: 'study-show', destinationIdentities: [p.identity] }).catch(() => {})
+      }
       if (state.breakout && isRoomHost(state.meta, r.localParticipant.identity)) {
         r.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ groups: state.breakout.groups })), { reliable: true, topic: 'breakout-assign', destinationIdentities: [p.identity] }).catch(() => {})
       }
@@ -164,6 +168,8 @@ export async function joinCall(roomId) {
           else if (typeof p?.book === 'string' && Number.isFinite(+p.chapter)) {
             emit({ syncedView: { book: p.book, chapter: +p.chapter, verses: nums(p.verses), added: nums(p.added), removed: nums(p.removed), seq: ++viewSeq } })
           }
+        } else if (topic === 'study-show') {
+          emit({ passageOpen: p?.open !== false })
         } else if (topic === 'study-leaders' && Array.isArray(p?.leaderIds)) {
           emit({ meta: { ...state.meta, leaderIds: p.leaderIds.filter(x => typeof x === 'string') } })
         }
@@ -184,7 +190,7 @@ export async function joinCall(roomId) {
     await r.localParticipant.setMicrophoneEnabled(true).catch(() => {})
     // Spät Beigetretene sehen die aktuelle Stelle (ohne automatisches Springen, seq 0).
     const live = row?.live_passage
-    emit({ status: 'connected', passage: live?.book ? { ...live, seq: 0 } : null })
+    emit({ status: 'connected', passage: live?.book ? { ...live, seq: 0 } : null, passageOpen: live?.open !== false })
   } catch (e) {
     if (token !== joinToken) return
     if (room) { room.removeAllListeners(); room.disconnect(); room = null }
@@ -225,14 +231,27 @@ export async function publishPassage({ bibleId, book, chapter, verseStart = null
   if (!room || !state.roomId) return false
   const p = { bibleId: bibleId ? String(bibleId) : null, book, chapter: +chapter, verseStart, verseEnd }
   await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(p)), { reliable: true, topic: 'study-passage' })
-  supabase.from('call_rooms').update({ live_passage: p }).eq('id', state.roomId).then(() => {})
-  emit({ passage: { ...p, seq: ++passageSeq, own: true } })
+  supabase.from('call_rooms').update({ live_passage: { ...p, open: true } }).eq('id', state.roomId).then(() => {})
+  emit({ passage: { ...p, seq: ++passageSeq, own: true }, passageOpen: true })
+  if (!state.passageOpen) sendStudyData('study-show', { open: true })
   return true
 }
 
 function sendStudyData(topic, payload) {
   if (!room) return Promise.resolve()
   return room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(payload)), { reliable: true, topic }).catch(() => {})
+}
+
+// Leitung: Bibelstelle für alle ein- oder ausblenden.
+export function setPassageOpen(open) {
+  emit({ passageOpen: !!open })
+  const ps = state.passage
+  // Für Spätbeitretende speichern (Einstellung der Leitung gilt beim Betreten).
+  if (ps?.book && state.roomId) {
+    const { seq, own, ...live } = ps
+    supabase.from('call_rooms').update({ live_passage: { ...live, open: !!open } }).eq('id', state.roomId).then(() => {})
+  }
+  return sendStudyData('study-show', { open: !!open })
 }
 
 // Leitung: ausgewählte Verse/Kapitel live an alle senden (nur wenn „Live teilen“ aktiv ist).
