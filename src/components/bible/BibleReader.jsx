@@ -211,7 +211,10 @@ export default function BibleReader({ embedded = false, initial = null, onExpand
       setBook(sv.book); setChapter(sv.chapter); setSelectedVerses(new Set())
     }
     setSynced({ book: sv.book, chapter: sv.chapter, set: new Set(sv.verses) })
-    if (sv.verses.length) setPendingVerses({ start: Math.min(...sv.verses), end: Math.min(...sv.verses) })
+    // Immer zum zuletzt markierten Vers scrollen (auch wenn davor schon andere markiert waren).
+    const last = sv.added?.length ? sv.added[sv.added.length - 1] : sv.verses[sv.verses.length - 1]
+    const onlyRemoved = !sv.added?.length && sv.removed?.length
+    if (last != null && !onlyRemoved) setPendingVerses({ start: last, end: last })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sv?.seq])
   // „Folgen“ aus → von der Leitung gesetzte Auswahl verschwindet.
