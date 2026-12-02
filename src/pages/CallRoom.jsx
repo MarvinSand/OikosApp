@@ -86,17 +86,28 @@ export default function CallRoom() {
   const cam = connected && room.localParticipant.isCameraEnabled
 
   const speakerRef = useRef(null)
+  const speakAtRef = useRef(0)
+  const [, setTick] = useState(0)
   const ordered0 = useMemo(() => {
     const score = p => (p.isSpeaking ? 4 : 0) + (p.isCameraEnabled ? 2 : 0) + (p.isLocal ? 1 : 0)
     return [...participants].sort((a, b) => score(b) - score(a) || (b.lastSpokeAt || 0) - (a.lastSpokeAt || 0))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [participants.map(p => `${p.identity}:${p.isSpeaking}:${p.isCameraEnabled}`).join('|')])
-  // Sprecheransicht wie bei Zoom: wer zuletzt gesprochen hat, wird groß gezeigt.
+  // Sprecheransicht wie bei Zoom: nur wer gerade spricht, wird groß gezeigt (kurze Nachlaufzeit gegen Flackern);
+  // spricht niemand, sind alle Kacheln gleich groß.
   const talking = participants.find(p => p.isSpeaking && !p.isLocal) || participants.find(p => p.isSpeaking)
-  if (talking) speakerRef.current = talking.identity
-  const main = participants.length > 1
-    ? (participants.find(p => p.identity === speakerRef.current) || participants.find(p => !p.isLocal) || participants[0])
+  if (talking) { speakerRef.current = talking.identity; speakAtRef.current = Date.now() }
+  const holding = !talking && speakerRef.current && Date.now() - speakAtRef.current < 1500
+  const main = participants.length > 1 && (talking || holding)
+    ? (participants.find(p => p.identity === speakerRef.current) || talking || null)
     : null
+  useEffect(() => {
+    if (talking || !speakerRef.current) return
+    const rest = 1550 - (Date.now() - speakAtRef.current)
+    if (rest <= 0) return
+    const id = setTimeout(() => setTick(x => x + 1), rest)
+    return () => clearTimeout(id)
+  })
   const ordered = main ? [main, ...ordered0.filter(p => p.identity !== main.identity)] : ordered0
   const videoIds = new Set(ordered.filter(p => p.isCameraEnabled).slice(0, MAX_VISIBLE_VIDEOS).map(p => p.identity))
 
@@ -179,7 +190,7 @@ export default function CallRoom() {
             </div>
           ) : (
             <div style={{ height: '100%', overflowY: 'auto', padding: 12 }}>
-              <div style={{ margin: '0 auto', maxWidth: 1100 }}>
+              <div style={{ margin: '0 auto', maxWidth: 1100, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))' }}>
                 {ordered.map(p => <Tile key={p.identity} p={p} showVideo={videoIds.has(p.identity)} />)}
               </div>
             </div>
