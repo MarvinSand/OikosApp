@@ -799,13 +799,22 @@
 
 /* ── „Die App“ im Hero: Handy mit Tab-Leiste darunter ───────────────────── */
 .lp .lp-hero-phone { flex-direction: column; align-items: center; }
-.lp .lp-herotabs { width: 100%; max-width: 620px; justify-content: flex-start; margin: 14px 0 0; padding: 4px 20px 6px; gap: 8px; position: relative; z-index: 3; }
-.lp .lp-herotabs .lp-tab { min-height: 40px; padding: 0 14px; font-size: 14px; gap: 8px; background: rgba(8, 14, 32, 0.6); }
-.lp .lp-herotabs .lp-tab.is-active { background: rgba(255, 255, 255, 0.16); color: #fff; }
-@media (min-width: 1024px) {
-  .lp .lp-herotabs { flex-direction: row; flex-wrap: wrap; justify-content: center; overflow: visible; margin: 18px 0 0; padding: 0; }
+.lp .lp-herotabs {
+  width: 100%; max-width: 520px; margin: 18px auto 0; padding: 4px; gap: 2px; position: relative; z-index: 3;
+  justify-content: flex-start; border-radius: 999px; scroll-snap-type: none;
+  background: rgba(8, 14, 32, 0.55); border: 1px solid var(--line);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
 }
-.lp.lp-lite .lp-herotabs .lp-tab { background: rgba(8, 14, 32, 0.94); }
+.lp .lp-herotabs .lp-tab { min-height: 34px; padding: 0 14px; font-size: 13.5px; background: transparent; border-color: transparent; border-radius: 999px; transition: background .25s, color .25s; }
+.lp .lp-herotabs .lp-tab:hover { color: #fff; }
+.lp .lp-herotabs .lp-tab svg { display: none; }
+.lp .lp-herotabs .lp-tab.is-active { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: transparent; box-shadow: inset 0 0 0 1px rgba(246, 193, 119, 0.45); }
+@media (min-width: 1024px) {
+  .lp .lp-herotabs { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; margin: 22px auto 0; max-width: 560px; padding: 4px; }
+}
+.lp.lp-lite .lp-herotabs { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 14, 32, 0.94); }
 
 /* Oikos-Säulen ohne Foto: einspaltig, ab Desktop als Dreierreihe */
 .lp .lp-oikos-grid { display: block; margin-top: 32px; }
