@@ -80,12 +80,14 @@ export default function MembersSheet({ members, currentUserId, onClose, onSelect
                 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 8px', borderRadius: 12, cursor: 'pointer' }}
               >
                 <div style={{
-                  width: 42, height: 42, borderRadius: '50%', flexShrink: 0,
+                  width: 42, height: 42, borderRadius: '50%', flexShrink: 0, overflow: 'hidden',
                   backgroundColor: m.profile?.is_christian ? 'var(--color-accent)' : 'var(--color-warm-1)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   color: m.profile?.is_christian ? '#fff' : 'var(--color-bg)', fontFamily: 'Lora, serif', fontSize: 16, fontWeight: 700,
                 }}>
-                  {getInitials(name)}
+                  {m.profile?.avatar_url
+                    ? <img src={m.profile.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    : getInitials(name)}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ fontFamily: 'Lora, serif', fontSize: 14.5, fontWeight: 600, color: 'var(--color-text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

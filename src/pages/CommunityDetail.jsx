@@ -673,6 +673,22 @@ function MemberProfileSheet({ member, isSelf, isAdmin, adminCount, onClose, onRo
   const name = profile.full_name || profile.username || tr('Unbekannt')
   const isLastAdmin = adminCount <= 1 && member.role === 'admin'
   const sheetRef = useSheetDismiss(onClose, 'translateX(-50%)')
+  const { showToast } = useToast()
+  const [chatBusy, setChatBusy] = useState(false)
+  const identityLabel = profile.is_christian === false
+    ? t('Noch nicht Christ/in')
+    : profile.gender === 'brother' ? t('Bruder in Christus')
+    : profile.gender === 'sister' ? t('Schwester in Christus')
+    : t('Bruder/Schwester in Christus')
+
+  async function startChat() {
+    if (chatBusy) return
+    setChatBusy(true)
+    const { data: convId, error } = await supabase.rpc('start_direct_chat', { other_user_id: member.user_id })
+    setChatBusy(false)
+    if (error) { showToast(t('Fehler beim Öffnen des Chats'), 'error'); return }
+    onClose(); navigate(`/chat/${convId}`)
+  }
 
   // z-Index über der Mitgliederliste (MembersSheet: 60/61), sonst öffnet sich
   // das Profil dahinter.
@@ -683,13 +699,14 @@ function MemberProfileSheet({ member, isSelf, isAdmin, adminCount, onClose, onRo
         <div className="w-10 h-1.5 bg-warm-3 rounded-full mx-auto mb-6" />
         
         <div className="flex items-center gap-4 mb-5">
-          <Avatar name={name} size={64} isChristian={profile.is_christian} />
+          <Avatar name={name} size={64} isChristian={profile.is_christian} avatarUrl={profile.avatar_url} />
           <div>
             <h3 className="font-serif text-[20px] font-bold text-dark m-0 leading-tight flex items-center gap-2">
               {name} {isSelf && <span className="text-xs text-dark-light font-normal">{t('(Du)')}</span>}
               {member.role === 'admin' && <span className="text-[10px] px-2 py-0.5 rounded-full bg-gold-light text-yellow-900 border border-gold">{t('ADMIN')}</span>}
             </h3>
             <p className="font-serif text-[14px] text-dark-muted m-0">@{profile.username || '—'}</p>
+            <p className="font-serif text-[12.5px] font-semibold text-accent-dark m-0 mt-1">{identityLabel}</p>
           </div>
         </div>
 
@@ -702,11 +719,18 @@ function MemberProfileSheet({ member, isSelf, isAdmin, adminCount, onClose, onRo
 
         <div className="flex flex-col gap-3">
           {!isSelf && (
-            <button
-              onClick={() => { onClose(); navigate(`/user/${member.user_id}`) }}
-              className="w-full py-3.5 flex items-center justify-center gap-2 rounded-xl bg-warm-1 text-bg font-serif font-bold text-[15px] shadow-sm hover:bg-warm-2 transition-colors"
-            >
-              <MessageSquare size={18} />{' '}{t('Nachricht senden')}</button>
+            <div className="flex gap-3">
+              <button
+                onClick={startChat} disabled={chatBusy}
+                className="flex-1 py-3.5 flex items-center justify-center gap-2 rounded-xl bg-warm-1 text-bg font-serif font-bold text-[15px] shadow-sm hover:bg-warm-2 transition-colors"
+              >
+                <MessageSquare size={18} />{' '}{t('Nachricht senden')}</button>
+              <button
+                onClick={() => { onClose(); navigate(`/user/${member.user_id}`) }}
+                className="flex-1 py-3.5 flex items-center justify-center gap-2 rounded-xl border-[1.5px] border-warm-3 text-dark font-serif font-bold text-[15px] transition-colors"
+              >
+                <User size={18} />{' '}{t('Profil anzeigen')}</button>
+            </div>
           )}
 
           {isAdmin && !isSelf && (

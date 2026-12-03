@@ -83,6 +83,12 @@ export function useCommunityDetail(communityId) {
         id: r.id, community_id: communityId, user_id: r.user_id, role: r.role, joined_at: r.joined_at,
         profile: { id: r.user_id, username: r.username, full_name: r.full_name, avatar_url: r.avatar_url, is_christian: r.is_christian, bio: r.bio },
       }))
+      // Geschlecht (Bruder/Schwester) ergänzen – die RPC liefert es nicht mit
+      if (finalMembers.length) {
+        const { data: g } = await supabase.from('profiles').select('id, gender').in('id', finalMembers.map(m => m.user_id))
+        const gm = Object.fromEntries((g || []).map(x => [x.id, x.gender]))
+        finalMembers = finalMembers.map(m => ({ ...m, profile: { ...m.profile, gender: gm[m.user_id] } }))
+      }
     } else if (membersData && membersData.length > 0) {
       const userIds = membersData.map(m => m.user_id)
       const { data: profs, error: profErr } = await supabase
