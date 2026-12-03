@@ -2,8 +2,8 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useR
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Globe,
-  HandHeart, HeartHandshake, Home, MessageCircle, Monitor, Network, Newspaper, Route,
-  ScrollText, ShieldCheck, Smartphone, Sparkles, Users,
+  HandHeart, HeartHandshake, Home, Layers, LogIn, MapPin, MessageCircle, Monitor, Network, Newspaper, NotebookPen, Route,
+  ScrollText, ShieldCheck, Smartphone, Sparkles, Users, Video,
 } from 'lucide-react'
 import { PLAY_STORE_URL, APP_STORE_URL } from '../lib/stores'
 import { appUrl, isLandingOnlyHost } from '../lib/platform'
@@ -110,15 +110,20 @@ const VID = '/landing/video/'
 // Schwebende Karten um das Hero-Handy: passend zur gerade gezeigten App-Ansicht
 // (gleiche Reihenfolge wie FEATURES). Je 3 Pin-Karten + 1 Avatar-Karte.
 const HERO_CARDS = [
+  { pins: [['📖', 'Psalm 23', 'Live geteilt'], ['🎥', 'Video-Raum', '6 Teilnehmer'], ['🔴', 'Live', 'Hauskreis Frankfurt']], avs: [['M', '#FFD2B8'], ['D', '#BDF0DC'], ['S', '#D9C8FF']], avTitle: 'Marie leitet', avSub: 'alle lesen mit' },
+  { pins: [['🔗', 'Querverweise', '12 Stellen'], ['📝', 'Öffentliche Notizen', '3 Gedanken'], ['🎨', 'Markieren', 'In 5 Farben']], avs: [['E', '#BDF0DC'], ['D', '#FFD2B8'], ['R', '#D9C8FF']], avTitle: 'Johannes 3,16', avSub: 'im Kontext' },
+  { pins: [['📅', 'Jeden Donnerstag', '20:00 Uhr'], ['🔁', 'Wiederholung', 'Wöchentlich'], ['🌍', 'Offen', 'Für alle Geschwister']], avs: [['K', '#FFE08A'], ['J', '#BDF0DC'], ['T', '#D9C8FF']], avTitle: 'Bibelstudium', avSub: 'nächster Termin' },
+  { pins: [['👥', 'Gruppenräume', 'Zufällig geteilt'], ['🎙️', 'Sprechen', 'In kleinen Gruppen'], ['↩️', 'Zurück', 'Alle im Hauptraum']], avs: [['A', '#FFD2B8'], ['B', '#BDF0DC'], ['C', '#D9C8FF']], avTitle: '3 Gruppen', avSub: 'im Austausch' },
+  { pins: [['📍', 'Weltkarte', 'In deiner Nähe'], ['🏠', 'Gemeinden', 'Mehrere Standorte'], ['🙋', 'Geschwister', 'Sichtbar nach Wahl']], avs: [['B', '#FFD2B8'], ['A', '#BDF0DC'], ['K', '#D9C8FF']], avTitle: 'Geschwister', avSub: 'in deiner Nähe' },
+  { pins: [['🎵', 'Lobpreisabend', 'Heute · 19:30'], ['🤝', 'Evangelisation', 'Samstag'], ['📅', 'Einzeltermine', 'Mehrere Daten']], avs: [['B', '#FFD2B8'], ['A', '#BDF0DC'], ['K', '#D9C8FF']], avTitle: 'Event-Chat', avSub: 'mit allen Teilnehmern' },
+  { pins: [['🤝', 'Geschwister', 'Gemeinsame Freunde'], ['🔎', 'Suchen', 'Nach Namen'], ['✨', 'Neu dabei', 'Willkommen heißen']], avs: [['L', '#FFD2B8'], ['B', '#BDF0DC'], ['M', '#D9C8FF']], avTitle: '4 gemeinsame', avSub: 'Geschwister' },
   { pins: [['🧑‍🤝‍🧑', 'Dein Umfeld', '12 Menschen im Blick'], ['🔗', 'Verbindungen', 'Familie · Freunde'], ['🙏', 'Gebetsmodus', 'Für alle beten']], avs: [['L', '#FFD2B8'], ['B', '#BDF0DC'], ['M', '#D9C8FF']], avTitle: 'Lisa, Ben, Mama', avSub: 'heute im Gebet' },
   { pins: [['🙏', 'Gebetsmodus', 'Person für Person'], ['✅', 'Gebet erhört', 'Für Lisa'], ['📋', 'Gebetslisten', 'Familie · Freunde']], avs: [['A', '#BDF0DC'], ['K', '#D9C8FF'], ['S', '#FFE08A']], avTitle: '9 Personen', avSub: 'beten mit dir' },
   { pins: [['🛤️', 'Story-Line', 'Jeder Schritt zählt'], ['📈', 'Impact', 'Stufe 3 erreicht'], ['💬', 'Anliegen', 'Neu für Ben']], avs: [['B', '#FFD2B8'], ['L', '#BDF0DC'], ['T', '#D9C8FF']], avTitle: 'Ben', avSub: 'wird begleitet' },
-  { pins: [['🎵', 'Lobpreisabend', 'Heute · 19:30'], ['🏠', 'Hausgemeinde', 'in deiner Nähe'], ['📖', 'Bibelstudium', 'Do · 20:00']], avs: [['B', '#FFD2B8'], ['A', '#BDF0DC'], ['K', '#D9C8FF']], avTitle: 'Geschwister', avSub: 'in deiner Nähe' },
-  { pins: [['🏠', 'Hauskreis', 'Frankfurt-Bornheim'], ['💬', 'Gruppenchat', '3 neue Nachrichten'], ['📅', 'Treffen', 'Jeden Mittwoch']], avs: [['J', '#FFE08A'], ['N', '#FFC9D6'], ['T', '#BFE3FF']], avTitle: '12 Mitglieder', avSub: 'in deiner Community' },
-  { pins: [['📰', 'Zeugnis', 'Gott hat gehandelt'], ['❤️', 'Ermutigung', '24 Reaktionen'], ['📤', 'Teilen', 'Im Feed oder Chat']], avs: [['M', '#FFD2B8'], ['P', '#BDF0DC'], ['C', '#D9C8FF']], avTitle: 'Neuer Beitrag', avSub: 'von Geschwistern' },
+  { pins: [['📰', 'Zeugnis', 'Gott hat gehandelt'], ['📖', 'Bibelstelle', 'Direkt im Text'], ['📤', 'Teilen', 'Im Feed oder Chat']], avs: [['M', '#FFD2B8'], ['P', '#BDF0DC'], ['C', '#D9C8FF']], avTitle: 'Neuer Beitrag', avSub: 'von Geschwistern' },
   { pins: [['📜', 'Bekenntnis', 'Heute aussprechen'], ['📖', 'Bibelstelle', 'Römer 8,31'], ['🔁', 'Täglich', '7 Tage am Stück']], avs: [['H', '#FFE08A'], ['A', '#BDF0DC'], ['G', '#D9C8FF']], avTitle: 'Gottes Wahrheit', avSub: 'laut ausgesprochen' },
-  { pins: [['📖', 'Psalm 23', 'Vers markiert'], ['📝', 'Meine Notiz', 'Ein Gedanke dazu'], ['📤', 'Teilen', 'Im Feed oder Chat']], avs: [['E', '#BDF0DC'], ['D', '#FFD2B8'], ['R', '#D9C8FF']], avTitle: 'Gemeinsam lesen', avSub: '5 Freunde dabei' },
   { pins: [['💬', 'Direktnachricht', 'Neu von Lisa'], ['👥', 'Gruppenchat', 'Hauskreis'], ['🙏', 'Gebetsanliegen', 'Im Chat geteilt']], avs: [['L', '#FFD2B8'], ['F', '#BDF0DC'], ['W', '#D9C8FF']], avTitle: '3 neue', avSub: 'Nachrichten' },
+  { pins: [['⭐', 'Aktuelles', 'Wichtige Infos'], ['📍', 'Events', 'Heute in deiner Nähe'], ['🙏', 'Gebet des Tages', 'Mitbeten']], avs: [['M', '#FFD2B8'], ['N', '#BDF0DC'], ['O', '#D9C8FF']], avTitle: 'Willkommen', avSub: 'zurück' },
 ]
 const HERO_SLOTS = ['lp-fc-a', 'lp-fc-b', 'lp-fc-c']
 const HERO_DEPTH = [90, 70, 120]
@@ -141,7 +146,7 @@ const heroCards = (i) => {
 }
 
 const MARQUEE = [
-  ['📍', 'Die Weltkarte'], ['📖', 'Bibelstudium'], ['🏠', 'Hausgemeinde'],
+  ['📖', 'Bibel & Querverweise'], ['🎥', 'Bibelstudium live'], ['📍', 'Die Weltkarte'], ['🏠', 'Hausgemeinde'],
   ['🤝', 'Outreach & Evangelisation'], ['🎵', 'Lobpreis'], ['🙏', 'Gebetskreise'],
 ]
 
@@ -161,15 +166,35 @@ const PILLARS = [
 ]
 
 const FEATURES = [
-  { icon: Network, title: 'Oikos Map', text: 'Dein Umfeld auf einen Blick.', screen: '01-oikos-map' },
-  { icon: HandHeart, title: 'Gebete', text: 'Mitbeten, Listen, Gebetsmodus.', screen: '03-gebete' },
-  { icon: Route, title: 'Menschen begleiten', text: 'Story-Line und Impact pro Person.', screen: '05-menschen-begleiten' },
-  { icon: Globe, title: 'Weltkarte', text: 'Geschwister und Events in deiner Nähe.', screen: '02-weltkarte' },
-  { icon: Users, title: 'Communities', text: 'Hauskreise mit Chat und Anliegen.', screen: '06-communities' },
-  { icon: Newspaper, title: 'Feed', text: 'Zeugnisse und Verse teilen.', screen: '04-feed' },
-  { icon: ScrollText, title: 'Bekenntnisse', text: 'Gottes Wahrheit aussprechen.', screen: '07-bekenntnisse' },
-  { icon: BookOpen, title: 'Bibel', text: 'Lesen, markieren, Notizen.', screen: '08-bibel' },
-  { icon: MessageCircle, title: 'Chats', text: 'Direkt, in Gruppen, in Communities.', screen: '09-chats' },
+  { icon: Video, title: 'Bibelstudium live', screen: 'n-01-bibelstudium-live' },
+  { icon: BookOpen, title: 'Bibel & Querverweise', screen: 'n-06-bibel-querverweise' },
+  { icon: CalendarDays, title: 'Studium-Termine', screen: 'n-11-bibelstudium-termine' },
+  { icon: Layers, title: 'Gruppenräume', screen: 'n-02-gruppenraeume' },
+  { icon: Globe, title: 'Weltkarte', screen: 'n-03-weltkarte' },
+  { icon: MapPin, title: 'Events', screen: 'n-04-event-evangelisation' },
+  { icon: Users, title: 'Geschwister', screen: 'n-05-geschwister' },
+  { icon: Network, title: 'Oikos Map', screen: 'n-07-oikos-map' },
+  { icon: HandHeart, title: 'Gebete', screen: 'n-08-gebete' },
+  { icon: Route, title: 'Menschen begleiten', screen: 'n-12-menschen-begleiten' },
+  { icon: Newspaper, title: 'Feed', screen: 'n-09-feed' },
+  { icon: ScrollText, title: 'Bekenntnisse', screen: 'n-10-bekenntnisse' },
+  { icon: MessageCircle, title: 'Chats', screen: 'n-13-chats' },
+  { icon: Home, title: 'Startseite', screen: 'n-14-startseite' },
+]
+
+// Bibel & Studium: eigener, prominenter Bereich
+const BIBLE_POINTS = [
+  { icon: Video, title: 'Live im Video-Raum', text: 'Alle lesen dieselbe Stelle, die Leitung führt.' },
+  { icon: BookOpen, title: 'Querverweise', text: 'Bis zu 25 verwandte Stellen pro Vers.' },
+  { icon: NotebookPen, title: 'Öffentliche Notizen', text: 'Gedanken anderer direkt beim Vers.' },
+  { icon: CalendarDays, title: 'Feste Termine', text: 'Einmalig, wöchentlich oder einzeln geplant.' },
+  { icon: Layers, title: 'Gruppenräume', text: 'In kleinen Gruppen austauschen, dann zurück.' },
+  { icon: Users, title: 'Offen oder in der Community', text: 'Du bestimmst, wer teilnehmen darf.' },
+]
+const MORE = [
+  [LogIn, 'Anmelden mit YouVersion'], [Video, 'Sprach- & Videoräume'], [Globe, 'Weltkarte mit Events'],
+  [Users, 'Geschwister finden'], [HandHeart, 'Gebete & Gebetsmodus'], [Newspaper, 'Feed mit Bibelstellen'],
+  [ScrollText, 'Bekenntnisse'], [MessageCircle, 'Chats & Gruppen'], [Route, 'Menschen begleiten'], [Network, 'Oikos Map'],
 ]
 
 const FEATURE_SCREENS = FEATURES.map(f => ({ src: `${APP}${f.screen}.webp`, alt: `App-Ansicht: ${f.title}` }))
@@ -391,7 +416,7 @@ export default function Landing() {
             <span>Oikos Connect</span>
           </Link>
           <nav aria-label="Hauptnavigation" className="hidden lg:flex items-center gap-1">
-            {[['oikos', 'Was ist Oikos?'], ['themen', 'Themen'], ['weltweit', 'Weltweit'], ['download', 'Download']].map(([id, label]) => (
+            {[['bibel', 'Bibel & Studium'], ['oikos', 'Was ist Oikos?'], ['themen', 'Themen'], ['weltweit', 'Weltweit'], ['download', 'Download']].map(([id, label]) => (
               <button key={id} type="button" className="lp-navlink" onClick={() => scrollToId(id)}>{label}</button>
             ))}
           </nav>
@@ -424,7 +449,7 @@ export default function Landing() {
                 Glaube, der <span className="lp-gold">verbindet.</span>
               </h1>
               <p className="lp-lead lp-rise" style={{ animationDelay: '260ms' }}>
-                Merke dir deine Menschen. Bete gezielt für sie. Finde Geschwister in deiner Nähe.
+                Lies die Bibel gemeinsam. Bete gezielt für deine Menschen. Finde Geschwister in deiner Nähe.
               </p>
               <div className="lp-cta lp-rise" style={{ animationDelay: '400ms' }}>
                 <Link to="/auth?mode=register" className="lp-btn lp-btn-primary lp-magnet" onPointerMove={magnet} onPointerLeave={unmagnet}>
@@ -489,6 +514,51 @@ export default function Landing() {
             ))}
           </div>
         </div>
+
+        {/* ── Bibel & Studium (Highlight) ───────────────────── */}
+        <section id="bibel" className="lp-section lp-bible scroll-mt-16" aria-labelledby="bibel-title">
+          <div className="lp-bible-glow" aria-hidden="true" />
+          <div className="lp-wrap relative">
+            <Reveal className="lp-bible-head">
+              <p className="lp-eyebrow center">Neu · Bibel &amp; Studium</p>
+              <h2 id="bibel-title" className="lp-h2 mt-5">
+                Gemeinsam in <span className="lp-gold">Gottes Wort.</span>
+              </h2>
+              <p className="lp-lead mt-4">Bibelstudium live per Video. Jeden Vers im Kontext verstehen.</p>
+            </Reveal>
+
+            <div className="lp-bible-stage">
+              <Reveal className="lp-bs-phone is-side" delay={80}>
+                <img src={`${APP}n-06-bibel-querverweise.webp`} width="720" height="1668" loading="lazy" decoding="async" alt="App-Ansicht: Johannes 3,16 mit zwölf Querverweisen und öffentlichen Notizen" />
+                <span className="lp-bs-tag">Querverweise &amp; Notizen</span>
+              </Reveal>
+              <Reveal className="lp-bs-phone is-main">
+                <img src={`${APP}n-01-bibelstudium-live.webp`} width="720" height="1668" loading="lazy" decoding="async" alt="App-Ansicht: Video-Raum Psalm-Studium, darunter Psalm 23 live geteilt" />
+                <span className="lp-bs-tag is-live"><i aria-hidden="true" /> Live-Studium</span>
+              </Reveal>
+              <Reveal className="lp-bs-phone is-side" delay={160}>
+                <img src={`${APP}n-11-bibelstudium-termine.webp`} width="720" height="1668" loading="lazy" decoding="async" alt="App-Ansicht: Bibelstudium-Termine mit wöchentlicher Wiederholung" />
+                <span className="lp-bs-tag">Feste Termine</span>
+              </Reveal>
+            </div>
+
+            <ul className="lp-bible-points">
+              {BIBLE_POINTS.map(({ icon: Icon, title, text }, i) => (
+                <Reveal as="li" key={title} delay={i * 70} className="lp-bp">
+                  <span className="lp-card-icon"><Icon size={22} aria-hidden="true" /></span>
+                  <div><h3>{title}</h3><p>{text}</p></div>
+                </Reveal>
+              ))}
+            </ul>
+
+            <div className="lp-bible-cta">
+              <Link to="/auth?mode=register" className="lp-btn lp-btn-primary lp-magnet" onPointerMove={magnet} onPointerLeave={unmagnet}>
+                Bibelstudium starten <ArrowRight size={18} className="lp-arrow" aria-hidden="true" />
+              </Link>
+              <p className="lp-bible-note">Querverweise: OpenBible.info (CC BY 4.0)</p>
+            </div>
+          </div>
+        </section>
 
         {/* ── Was ist Oikos? + Gebet vermehrt sich (direkt unter „Unsere Hoffnung“) ── */}
         <section id="oikos" className="lp-section lp-prayer scroll-mt-16" aria-labelledby="oikos-title" style={{ paddingTop: 24 }}>
@@ -613,6 +683,21 @@ export default function Landing() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* ── Alles in einer App ───────────────────────────── */}
+        <section className="lp-section lp-more" aria-labelledby="more-title" style={{ paddingTop: 40, paddingBottom: 40 }}>
+          <div className="lp-wrap">
+            <Reveal className="max-w-3xl">
+              <p className="lp-eyebrow">Alles in einer App</p>
+              <h2 id="more-title" className="lp-h2 mt-5">Was Oikos Connect <span className="lp-gold">noch kann.</span></h2>
+            </Reveal>
+            <ul className="lp-chips">
+              {MORE.map(([Icon, label], i) => (
+                <Reveal as="li" key={label} delay={(i % 5) * 60} className="lp-chip"><Icon size={18} aria-hidden="true" />{label}</Reveal>
+              ))}
+            </ul>
           </div>
         </section>
 
