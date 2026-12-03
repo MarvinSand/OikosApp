@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { X, ArrowRight, Send } from 'lucide-react'
+import { X, ArrowRight, Send, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useCommunityMembersPreview, fetchMemberCounts } from '../../hooks/useCommunityMembersPreview'
 import { useToast } from '../../context/ToastContext'
@@ -33,6 +33,17 @@ export default function GemeindePinSheet({ gemeinde, onClose }) {
 
   const [memberCount, setMemberCount] = useState(null)
   const [isMember, setIsMember] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
+  const [memberList, setMemberList] = useState(null)
+
+  async function openMembers() {
+    setShowMembers(true)
+    if (memberList) return
+    const { data } = await supabase.rpc('get_community_members_public', { p_community_id: gemeinde.id })
+    setMemberList(data || [])
+  }
+  const openCommunity = () => { onClose(); navigate(`/community/${gemeinde.id}`) }
+  const openProfile = uid => { onClose(); navigate(`/user/${uid}`) }
   const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
   const [sending, setSending] = useState(false)
@@ -134,7 +145,10 @@ export default function GemeindePinSheet({ gemeinde, onClose }) {
               : '🏠'}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ fontSize: 17, fontWeight: 700, color: C.text, margin: 0 }}>{gemeinde.name}</p>
+            <button onClick={openCommunity} style={{ display: 'flex', alignItems: 'center', gap: 2, border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', maxWidth: '100%' }}>
+              <span style={{ fontSize: 17, fontWeight: 700, color: C.text }}>{gemeinde.name}</span>
+              <ChevronRight size={18} color={C.textTer} style={{ flexShrink: 0 }} />
+            </button>
             {gemeinde.location_label && (
               <p style={{ fontSize: 12, color: C.accentDark, fontWeight: 600, margin: '5px 0 0' }}>{gemeinde.location_label}</p>
             )}
@@ -159,7 +173,7 @@ export default function GemeindePinSheet({ gemeinde, onClose }) {
         )}
 
         {/* Mitglieder */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
+        <div role="button" onClick={openMembers} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 20, cursor: 'pointer' }}>
           <div style={{ display: 'flex' }}>
             {members.map((m, i) => (
               <div key={m.id} style={{
@@ -177,7 +191,39 @@ export default function GemeindePinSheet({ gemeinde, onClose }) {
           <span style={{ fontSize: 12.5, color: C.textSec }}>
             {memberCount == null ? '…' : (memberCount === 1 ? t('1 Mitglied') : t('{n} Mitglieder', { n: memberCount }))}
           </span>
+          <ChevronRight size={16} color={C.textTer} />
         </div>
+
+        <button onClick={openCommunity} style={{ width: '100%', marginBottom: 16, padding: '11px 14px', borderRadius: 12, border: `1px solid ${C.border}`, background: C.bgSec, color: C.text, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          {t('Mehr Infos zur Gemeinde')} <ArrowRight size={15} />
+        </button>
+
+        {showMembers && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: C.bg, display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: `1px solid ${C.border}` }}>
+              <p style={{ fontSize: 16, fontWeight: 700, color: C.text, margin: 0 }}>{t('Mitglieder')}{memberList ? ` — ${memberList.length}` : ''}</p>
+              <button onClick={() => setShowMembers(false)} aria-label={t('Schließen')} style={{ border: 'none', background: 'none', cursor: 'pointer', color: C.textTer, display: 'flex', padding: 4 }}><X size={20} /></button>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px calc(24px + env(safe-area-inset-bottom, 0px))' }}>
+              {memberList == null && <p style={{ textAlign: 'center', color: C.textTer, fontSize: 13 }}>…</p>}
+              {(memberList || []).map(m => {
+                const name = m.full_name || m.username || '?'
+                return (
+                  <div key={m.id} onClick={() => openProfile(m.user_id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 8px', cursor: 'pointer' }}>
+                    <div style={{ width: 42, height: 42, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700 }}>
+                      {m.avatar_url ? <img src={m.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : name.trim()[0]?.toUpperCase()}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ fontSize: 14.5, fontWeight: 600, color: C.text, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</p>
+                      <p style={{ fontSize: 12, color: m.role === 'admin' ? C.accentDark : C.textTer, fontWeight: m.role === 'admin' ? 700 : 400, margin: 0 }}>{m.role === 'admin' ? t('Admin') : `@${m.username || 'user'}`}</p>
+                    </div>
+                    <ChevronRight size={16} color={C.textTer} />
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Fragen & Antworten (nur Nicht-Mitglieder) – wie ein Chat */}
         {!isMember && user && (

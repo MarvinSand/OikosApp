@@ -451,6 +451,7 @@ export default {
   'Einstellungen': 'Settings',
   'Mitglieder anzeigen': 'Show members',
   'Mitglieder': 'Members',
+  'Mehr Infos zur Gemeinde': 'More about this church',
   'Admin': 'Admin',
   'Schreib die erste Nachricht!': 'Write the first message!',
   'Noch keine Beiträge.': 'No posts yet.',
