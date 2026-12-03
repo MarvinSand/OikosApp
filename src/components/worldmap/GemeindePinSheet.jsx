@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { X, ArrowRight, Send } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
-import { useCommunityMembersPreview } from '../../hooks/useCommunityMembersPreview'
+import { useCommunityMembersPreview, fetchMemberCounts } from '../../hooks/useCommunityMembersPreview'
 import { useToast } from '../../context/ToastContext'
 import { supabase } from '../../lib/supabase'
 import { useT } from '../../i18n'
@@ -41,11 +41,9 @@ export default function GemeindePinSheet({ gemeinde, onClose }) {
   useEffect(() => {
     let active = true
     ;(async () => {
-      const { count } = await supabase
-        .from('community_members')
-        .select('id', { count: 'exact', head: true })
-        .eq('community_id', gemeinde.id)
-      if (active) setMemberCount(count ?? 0)
+      // RPC statt direktem Count: RLS verbirgt Nicht-Mitgliedern die Zeilen (→ immer 0)
+      const counts = await fetchMemberCounts([gemeinde.id])
+      if (active && counts[gemeinde.id] != null) setMemberCount(counts[gemeinde.id])
 
       if (user) {
         const { data } = await supabase
