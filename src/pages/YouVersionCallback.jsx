@@ -54,9 +54,12 @@ export default function YouVersionCallback() {
     ;(async () => {
       const redirectUri = resolveYouVersionRedirectUri()
       const { data: { session } } = await supabase.auth.getSession()
+      // Kam der Login aus der App, ist die Browser-Session (z. B. von einer früheren
+      // Anmeldung in Safari) egal: Die App ist ausgeloggt und braucht den Token.
+      const fromApp = consumeYouVersionFromApp()
 
       try {
-        if (session) {
+        if (session && !fromApp) {
           // Bereits bei Oikos eingeloggt -> "link"-Modus (Bibel/Einstellungen).
           await completeYouVersionLogin({ code, state, redirectUri })
           setStatus('success')
@@ -67,7 +70,6 @@ export default function YouVersionCallback() {
           const { tokenHash } = await completeYouVersionSignIn({ code, state, redirectUri })
           // Login kam aus der App (die Brückenseite hat den Merker im Browser
           // gesetzt): Anmeldung nicht hier einlösen, sondern per Link in die App holen.
-          const fromApp = consumeYouVersionFromApp()
           const link = `${YOUVERSION_APP_RETURN_HOST}${YOUVERSION_APP_RETURN_PATH}?th=${encodeURIComponent(tokenHash)}`
           if (fromApp) {
             setAppLink(link)
