@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../components/layout/PageHeader'
 import { Bell } from 'lucide-react'
+import { useStudyReminderMinutes } from '../hooks/useStudyReminderMinutes'
 import { useFriendships } from '../hooks/useFriendships'
 import { useAllNotificationPrefs } from '../hooks/useAllNotificationPrefs'
 import { usePushNotificationPrefs } from '../hooks/usePushNotificationPrefs'
@@ -43,6 +44,7 @@ export default function NotificationSettingsView() {
   const { disabledTypes, loading: pushLoading, setTypeEnabled } = usePushNotificationPrefs()
 
   const loading = friendsLoading || prefsLoading
+  const { minutes, setMinutes } = useStudyReminderMinutes()
 
   return (
     <div className="bg-bg min-h-full pb-24 md:pb-10 md:max-w-2xl md:mx-auto md:w-full">
@@ -80,6 +82,23 @@ export default function NotificationSettingsView() {
               </div>
             )
           })}
+        </div>
+      </div>
+
+      {/* Bibelstudium-Erinnerung */}
+      <div className="px-4 pt-6">
+        <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 2px' }}>📖 {t('Bibelstudium-Erinnerung')}</p>
+        <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
+          {t('Wenn du bei einem Bibelstudium zugesagt hast, erinnern wir dich so früh vorher.')}
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {[0, 5, 10, 15, 30, 60].map(m => (
+            <button key={m} onClick={() => setMinutes(m)} style={{
+              padding: '8px 14px', borderRadius: 999, cursor: 'pointer', fontSize: 13, fontWeight: minutes === m ? 700 : 500,
+              border: `1.5px solid ${minutes === m ? 'var(--color-accent)' : 'var(--color-border)'}`,
+              background: minutes === m ? 'var(--color-accent-light)' : 'var(--color-bg)', color: 'var(--color-text)',
+            }}>{m === 0 ? t('Aus') : t('{n} Min.', { n: m })}</button>
+          ))}
         </div>
       </div>
 

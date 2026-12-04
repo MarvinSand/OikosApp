@@ -101,6 +101,7 @@ export default function HighlightComposerSheet({ onClose, onCreated, preset = nu
     if (step === 'update') row.title = title.trim()
     if (step === 'event') row.activity_id = selected
     if (step === 'prayer') row.prayer_id = selected
+    if (step === 'study') row.room_id = selected
     if (step === 'post') row.post_id = selected
     if (step === 'community_post') row.community_post_id = selected
     const { error } = await supabase.from('home_highlights').insert(row)
