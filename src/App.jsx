@@ -48,6 +48,7 @@ const NotificationSettingsView = lazy(() => import('./pages/NotificationSettings
 const ModerationView = lazy(() => import('./pages/ModerationView'))
 const BibleView = lazy(() => import('./pages/BibleView'))
 const CallRoom = lazy(() => import('./pages/CallRoom'))
+const StudyDetail = lazy(() => import('./pages/StudyDetail'))
 // Öffentliche Startseite (nur Web, ausgeloggt) – eigener Chunk, damit die App
 // selbst nichts davon mitlädt
 const loadLanding = () => import('./pages/Landing')
@@ -224,6 +225,7 @@ function AppShellInner() {
           <Route path="/notifications/settings" element={<NotificationSettingsView />} />
           <Route path="/community/:id" element={<CommunityDetail />} />
           <Route path="/call/:roomId" element={<CallRoom />} />
+          <Route path="/study/:roomId" element={<StudyDetail />} />
           <Route path="/join/:code" element={<JoinByCode />} />
           <Route path="/user/:id" element={<UserProfile />} />
           <Route path="/user/:id/map/:mapId" element={<PublicMapView />} />

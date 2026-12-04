@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, Plus, Trash2, Pencil, Video, Radio, Globe, Users } from 'lucide-react'
+import { CalendarDays, Plus, Trash2, Pencil, Globe, Users, Share2, Megaphone } from 'lucide-react'
+import { useStudyRsvps } from '../../hooks/useStudyRsvps'
+import { useIsAppAdmin } from '../../hooks/useIsAppAdmin'
+import { shareStudy } from '../../lib/studyLinks'
+import { openHighlightComposer } from '../../lib/highlightComposer'
+import { useToast } from '../../context/ToastContext'
+import StudyRsvpButton from './StudyRsvpButton'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useCommunities } from '../../hooks/useCommunities'
@@ -27,6 +33,13 @@ export default function BibleStudiesPanel() {
   const [form, setForm] = useState({ name: '', description: '', communityId: '', visibility: 'community', withDate: true })
   const [sched, setSched] = useState(emptySchedule)
   const [busy, setBusy] = useState(false)
+  const { isAppAdmin } = useIsAppAdmin()
+  const { showToast } = useToast()
+  const rsvp = useStudyRsvps(studies)
+  async function share(s) {
+    const r = await shareStudy(s, t('Komm zum Bibelstudium auf Oikos Connect'))
+    if (r === 'copied') showToast(t('Link kopiert'))
+  }
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('call_rooms').select(SELECT).eq('is_study', true)
@@ -82,12 +95,20 @@ export default function BibleStudiesPanel() {
     const people = presence[s.id] || []
     const where = s.visibility === 'public' ? t('Öffentlich') : s.communities?.name
     const when = s.next ? formatStudyDate(s.next, lang) : t('Kein fester Termin')
-    const actions = canEdit(s) && (
+    const iconBtn = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)', padding: 4 }
+    const actions = (
       <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+        <button aria-label={t('Teilen')} onClick={() => share(s)} style={iconBtn}><Share2 size={16} /></button>
+        {isAppAdmin && s.visibility === 'public' && (
+          <button aria-label={t('In Aktuelles anzeigen (Moderation)')} onClick={() => openHighlightComposer({ kind: 'study', refId: s.id, label: s.name })} style={iconBtn}><Megaphone size={16} /></button>
+        )}
+        {canEdit(s) && <>
         <button aria-label={t('Bearbeiten')} onClick={() => startEdit(s)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)', padding: 4 }}><Pencil size={16} /></button>
         <button aria-label={t('Löschen')} onClick={() => remove(s.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-tertiary)', padding: 4 }}><Trash2 size={16} /></button>
+        </>}
       </div>
     )
+    const going = s.next && !live && <StudyRsvpButton compact going={rsvp.mine(s)} count={rsvp.count(s)} onToggle={() => rsvp.toggle(s)} />
     if (hero) {
       return (
         <div key={s.id} style={{ ...card, borderRadius: 20, padding: 16, border: '1px solid #3A5F8A', background: 'linear-gradient(160deg, rgba(58,95,138,.28), var(--color-surface) 70%)', boxShadow: '0 0 0 1px rgba(58,95,138,.25), 0 8px 24px rgba(0,0,0,.18)' }}>
@@ -124,6 +145,7 @@ export default function BibleStudiesPanel() {
           <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {s.description || where}{s.description ? ` · ${where}` : ''}{formatRecurrenceLabel(s) ? ` · ${formatRecurrenceLabel(s)}` : ''}
           </div>
+          {going && <div style={{ marginTop: 6 }}>{going}</div>}
         </div>
         <span onClick={e => e.stopPropagation()}>{actions}</span>
       </div>

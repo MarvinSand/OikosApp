@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, Globe,
+  ArrowRight, BellRing, Share2, BookOpen, CalendarDays, Check, ChevronDown, Globe,
   HandHeart, HeartHandshake, Home, Layers, LogIn, MapPin, MessageCircle, Monitor, Network, Newspaper, NotebookPen, Route,
   ScrollText, ShieldCheck, Smartphone, Sparkles, Users, Video,
 } from 'lucide-react'
@@ -169,6 +169,8 @@ const FEATURES = [
   { icon: Video, title: 'Bibelstudium live', screen: 'n-01-bibelstudium-live' },
   { icon: BookOpen, title: 'Bibel & Querverweise', screen: 'n-06-bibel-querverweise' },
   { icon: CalendarDays, title: 'Studium-Termine', screen: 'n-11-bibelstudium-termine' },
+  { icon: Share2, title: 'Teilen per Link', text: 'Bibelstudium in Gruppen außerhalb der App einladen.' },
+  { icon: BellRing, title: 'Ich bin dabei', text: 'Zusagen, Teilnehmerzahl sehen, kurz vorher erinnert werden.' },
   { icon: Layers, title: 'Gruppenräume', screen: 'n-02-gruppenraeume' },
   { icon: Globe, title: 'Weltkarte', screen: 'n-03-weltkarte' },
   { icon: MapPin, title: 'Events', screen: 'n-04-event-evangelisation' },

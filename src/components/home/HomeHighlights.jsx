@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X, MapPin, CalendarDays, HandHeart, Megaphone, FileText } from 'lucide-react'
+import { Plus, X, MapPin, CalendarDays, HandHeart, Megaphone, FileText, BookOpen } from 'lucide-react'
+import { nextStudyDate } from '../../lib/studySchedule'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 import { useIsAppAdmin } from '../../hooks/useIsAppAdmin'
@@ -138,6 +139,24 @@ function HighlightCard({ item, isAdmin, onRemove, navigate }) {
         <button onClick={() => navigate(`/worldmap?activity=${item.activity_id}`)} style={ctaStyle}>
           {t('Auf der Weltkarte ansehen')}
         </button>
+      </div>
+    )
+  }
+
+  if (item.kind === 'study') {
+    const next = nextStudyDate(item)
+    return (
+      <div style={base}>
+        {removeBtn}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, color: 'var(--color-accent-dark)' }}>
+          <BookOpen size={13} />
+          <span style={kindLabel}>{t('Bibelstudium')}</span>
+        </div>
+        <p style={titleStyle}>{item.title}</p>
+        {next && <p style={{ fontFamily: 'Lora, serif', fontSize: 12.5, color: 'var(--color-text-secondary)', margin: 0 }}>{fmtDate(next.toISOString())}</p>}
+        {item.description && <p style={{ ...textStyle, margin: '4px 0 0', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{item.description}</p>}
+        {item.note && <p style={{ ...textStyle, margin: '8px 0 0' }}>{item.note}</p>}
+        <button onClick={() => navigate(`/study/${item.room_id}`)} style={ctaStyle}>{t('Ansehen & zusagen')}</button>
       </div>
     )
   }
