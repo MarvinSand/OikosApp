@@ -10,6 +10,7 @@ import { useProfile } from '../hooks/useProfile'
 import { useProfileTabs } from '../hooks/useProfileTabs'
 import { useOikosMaps } from '../hooks/useOikosMaps'
 import { usePublicMap } from '../hooks/usePublicMap'
+import SuggestedPeople from '../components/profile/SuggestedPeople'
 const QrHubSheet = lazy(() => import('../components/common/QrHubSheet'))
 import { useToast } from '../context/ToastContext'
 import MapCanvas from '../components/map/MapCanvas'
@@ -357,6 +358,8 @@ export default function ProfileView() {
             {profile.bio_text}
           </p>
         )}
+
+        <SuggestedPeople />
       </div>
 
       {/* Category tabs */}
