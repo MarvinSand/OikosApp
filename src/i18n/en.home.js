@@ -966,6 +966,8 @@ export default {
   'Vorgeschlagen für dich': 'Suggested for you',
   '1 gemeinsames Geschwister': '1 mutual sibling',
   '{n} gemeinsame Geschwister': '{n} mutual siblings',
+  '1 gemeinsam': '1 mutual',
+  '{n} gemeinsam': '{n} mutual',
   'Gemeinsame Geschwister mit {v1}': 'Mutual siblings with {v1}',
   'Noch keine Vorschläge.': 'No suggestions yet.',
 }
