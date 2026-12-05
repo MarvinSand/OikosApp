@@ -963,6 +963,7 @@ export default {
   'Alle anzeigen': 'Show all',
   'Passend': 'Best match',
   'Neu dabei': 'Newest',
+  'Vorgeschlagen für dich': 'Suggested for you',
   '1 gemeinsames Geschwister': '1 mutual sibling',
   '{n} gemeinsame Geschwister': '{n} mutual siblings',
   'Gemeinsame Geschwister mit {v1}': 'Mutual siblings with {v1}',
