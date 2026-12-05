@@ -10,6 +10,15 @@ import { useT } from '../../i18n'
 
 const LIMIT = 12
 
+function Face({ p, size, ring }) {
+  const name = p.full_name || p.username || '?'
+  const base = { width: size, height: size, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', border: ring ? '2px solid var(--color-bg-secondary)' : 'none' }
+  if (p.avatar_url) return <img src={p.avatar_url} alt="" width={size} height={size} loading="lazy" decoding="async" style={{ ...base, objectFit: 'cover', display: 'block' }} />
+  return (
+    <div style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: p.is_christian === false ? 'var(--color-warm-1)' : 'var(--color-accent)', color: p.is_christian === false ? 'var(--color-bg)' : '#fff', fontFamily: 'Lora, serif', fontWeight: 700, fontSize: size * 0.36 }}>{initialsOf(name)}</div>
+  )
+}
+
 function initialsOf(name) {
   const letters = (name || '?').trim().split(/\s+/)
     .map(w => Array.from(w).find(ch => /[\p{L}\p{N}]/u.test(ch)) || '').join('')
@@ -51,35 +60,49 @@ export default function SuggestedPeople() {
   if (list.length === 0) return null
 
   return (
-    <div style={{ marginTop: 14 }}>
-      <p style={{ fontFamily: 'Lora, serif', fontSize: 12, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 8px' }}>
+    <div style={{ marginTop: 18 }}>
+      <p style={{ fontFamily: 'Lora, serif', fontSize: 15, fontWeight: 700, color: 'var(--color-text)', margin: '0 0 10px' }}>
         {t('Vorgeschlagen für dich')}
       </p>
-      <div className="hide-scrollbar" style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }} data-no-swipe-back>
+      <div className="hide-scrollbar" style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: '2px 2px 8px', scrollSnapType: 'x proximity' }} data-no-swipe-back>
         {list.map(p => {
           const name = p.full_name || p.username || '?'
+          const mutual = (p.mutual_people || []).slice(0, 3)
           const n = p.mutual_count || 0
           const status = sentIds.has(p.id) ? 'sent' : getFriendshipStatus(p.id)
+          const open = () => navigate(`/user/${p.id}`, { state: profilePreviewState(p) })
           return (
-            <div key={p.id} style={{ width: 138, flexShrink: 0, padding: '12px 10px', borderRadius: 16, backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-              <button onClick={() => navigate(`/user/${p.id}`, { state: profilePreviewState(p) })} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-                {p.avatar_url ? (
-                  <img src={p.avatar_url} alt="" width={56} height={56} loading="lazy" style={{ borderRadius: '50%', objectFit: 'cover' }} />
-                ) : (
-                  <div style={{ width: 56, height: 56, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: p.is_christian === false ? 'var(--color-warm-1)' : 'var(--color-accent)', color: p.is_christian === false ? 'var(--color-bg)' : '#fff', fontFamily: 'Lora, serif', fontWeight: 700, fontSize: 20 }}>{initialsOf(name)}</div>
-                )}
-                <span style={{ marginTop: 8, maxWidth: '100%', fontFamily: 'Lora, serif', fontSize: 13.5, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-                <span style={{ marginTop: 2, minHeight: 15, fontFamily: 'Lora, serif', fontSize: 11.5, color: 'var(--color-text-muted)' }}>
-                  {n === 0 ? '' : n === 1 ? t('1 gemeinsames Geschwister') : t('{n} gemeinsame Geschwister', { n })}
+            <div key={p.id} style={{ width: 160, flexShrink: 0, scrollSnapAlign: 'start', padding: '16px 12px 12px', borderRadius: 20, backgroundColor: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)', boxShadow: '0 4px 14px rgba(0,0,0,0.08)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <button onClick={open} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+                <span style={{ padding: 3, borderRadius: '50%', border: '2px solid var(--color-accent)', display: 'flex' }}>
+                  <Face p={p} size={64} />
+                </span>
+                <span style={{ marginTop: 10, maxWidth: '100%', fontFamily: 'Lora, serif', fontSize: 14.5, fontWeight: 700, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                <span style={{ marginTop: 2, maxWidth: '100%', fontFamily: 'Lora, serif', fontSize: 11.5, color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minHeight: 15 }}>
+                  {p.username ? `@${p.username}` : ''}
                 </span>
               </button>
+              <div style={{ marginTop: 10, minHeight: 36, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                {n > 0 && (
+                  <>
+                    <span style={{ display: 'flex' }}>
+                      {mutual.map((m, i) => (
+                        <span key={m.id} style={{ marginLeft: i === 0 ? 0 : -9, display: 'flex' }}><Face p={m} size={22} ring /></span>
+                      ))}
+                    </span>
+                    <span style={{ fontFamily: 'Lora, serif', fontSize: 11.5, fontWeight: 600, color: 'var(--color-accent-dark)' }}>
+                      {n === 1 ? t('1 gemeinsames Geschwister') : t('{n} gemeinsame Geschwister', { n })}
+                    </span>
+                  </>
+                )}
+              </div>
               {status === 'sent' ? (
-                <span style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: 'Lora, serif', fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)', padding: '7px 0' }}><Check size={12} />{t('Angefragt')}</span>
+                <span style={{ ...btn, backgroundColor: 'transparent', border: '1px solid var(--color-border)', color: 'var(--color-text-muted)', cursor: 'default' }}><Check size={13} />{t('Angefragt')}</span>
               ) : status === 'received' ? (
-                <button onClick={() => navigate(`/user/${p.id}`, { state: profilePreviewState(p) })} style={btn}>{t('Anfrage erhalten')}</button>
+                <button onClick={open} style={btn}>{t('Anfrage erhalten')}</button>
               ) : (
                 <button onClick={() => add(p.id)} disabled={sendingId === p.id} style={{ ...btn, opacity: sendingId === p.id ? 0.6 : 1 }}>
-                  <UserPlus size={13} />{' '}{t('Verbinden')}
+                  <UserPlus size={14} />{' '}{t('Verbinden')}
                 </button>
               )}
             </div>
@@ -91,7 +114,7 @@ export default function SuggestedPeople() {
 }
 
 const btn = {
-  marginTop: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%',
-  padding: '7px 8px', borderRadius: 999, border: 'none', backgroundColor: 'var(--color-accent)', color: '#fff',
-  fontFamily: 'Lora, serif', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+  marginTop: 12, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%', boxSizing: 'border-box',
+  padding: '9px 8px', borderRadius: 999, border: 'none', backgroundColor: 'var(--color-accent)', color: '#fff',
+  fontFamily: 'Lora, serif', fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
 }
